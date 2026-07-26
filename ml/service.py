@@ -19,6 +19,7 @@ from fastapi import FastAPI, HTTPException, UploadFile
 from pydantic import BaseModel
 
 from ml.closed_loop.model_store import MODELS_DIR, load_latest
+from ml.closed_loop.real_chain import analyze_chain
 from ml.closed_loop.real_data import NORMAL_LABEL, normal_segment, parse_wide_excel
 from ml.closed_loop.within_batch import build_invariant_features, evaluate_horizon
 from ml.closed_loop.real_data import PROCESS_SPECS
@@ -136,6 +137,31 @@ async def clean_predict(file: UploadFile) -> dict:
 # 模型输出不可信的失准点，随每次重新训练自动收紧或放宽
 MODEL_ERROR_MULTIPLIER = 4.0
 MODEL_ERROR_FLOOR = 0.2
+
+# 传递链分析需解析全部归档文件（百批次约一分多钟），按归档目录指纹缓存：
+# 归档不变时命中缓存即时返回，新导入批次后自动重算
+_chain_cache: dict = {"signature": None, "result": None}
+
+
+def _archive_signature() -> int:
+    entries = []
+    for spec in PROCESS_SPECS:
+        folder = ARCHIVE_DIR / spec.key
+        if folder.exists():
+            for path in sorted(folder.glob("*.xlsx")):
+                stat = path.stat()
+                entries.append((spec.key, path.name, stat.st_mtime_ns, stat.st_size))
+    return hash(tuple(entries))
+
+
+@app.get("/chain-analysis")
+def chain_analysis() -> dict:
+    """工序间传递链分析（批次级稳态传递），供前端传递链卡片展示。"""
+    signature = _archive_signature()
+    if _chain_cache["signature"] != signature:
+        _chain_cache["result"] = analyze_chain(ARCHIVE_DIR)
+        _chain_cache["signature"] = signature
+    return _chain_cache["result"]
 
 
 @app.get("/alert-config")

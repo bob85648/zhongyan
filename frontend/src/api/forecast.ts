@@ -117,6 +117,55 @@ export function getAlertConfig() {
   return http.get<never, ApiResponse<AlertConfigRow[]>>('/forecast/alert-config')
 }
 
+export interface ChainRegression {
+  gain: number
+  intercept: number
+  r: number
+  r2: number
+}
+
+export interface ChainLink {
+  fromKey: string
+  fromName: string
+  toKey: string
+  toName: string
+  relation: string
+  fromMetric: string
+  toMetric: string
+  pairedBatches: number
+  gapHoursMedian: number | null
+  regression: ChainRegression | null
+  fromMean?: number
+  toMean?: number
+}
+
+export interface ChainInternal {
+  processKey: string
+  processName: string
+  batches: number
+  regression: ChainRegression
+}
+
+export interface ChainAnalysis {
+  batchCounts: Record<string, number>
+  links: ChainLink[]
+  internals: ChainInternal[]
+  endToEnd: {
+    fromName: string
+    toName: string
+    pairedBatches: number
+    regression: ChainRegression | null
+    composedGain: number | null
+  }
+}
+
+export function getChainAnalysis() {
+  // 首次计算需解析全部归档批次（百批次约一分多钟），此后走服务端缓存即时返回
+  return http.get<never, ApiResponse<ChainAnalysis>>('/forecast/chain-analysis', {
+    timeout: 300000,
+  })
+}
+
 export function getTrainStatus() {
   return http.get<never, ApiResponse<TrainStatusRow[]>>('/forecast/train-status')
 }

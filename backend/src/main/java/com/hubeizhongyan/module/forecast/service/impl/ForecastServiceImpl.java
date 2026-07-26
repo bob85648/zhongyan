@@ -213,6 +213,17 @@ public class ForecastServiceImpl implements ForecastService {
     }
 
     @Override
+    public JsonNode chainAnalysis() {
+        try {
+            String response = restTemplate.getForObject(
+                mlServiceBaseUrl + "/chain-analysis", String.class);
+            return objectMapper.readTree(response);
+        } catch (RestClientException | IOException exc) {
+            throw new BusinessException("传递链分析查询失败，请确认 Python 服务已启动: " + exc.getMessage());
+        }
+    }
+
+    @Override
     public JsonNode train(String processKey) {
         try {
             HttpHeaders headers = new HttpHeaders();

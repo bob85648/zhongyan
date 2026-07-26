@@ -57,6 +57,11 @@ public class ForecastController {
         return ApiResponse.success(forecastService.alertConfig());
     }
 
+    @GetMapping("/chain-analysis")
+    public ApiResponse<JsonNode> chainAnalysis() {
+        return ApiResponse.success(forecastService.chainAnalysis());
+    }
+
     @PostMapping("/train")
     public ApiResponse<JsonNode> train(@RequestParam String processKey) {
         return ApiResponse.success("训练完成", forecastService.train(processKey));

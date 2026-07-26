@@ -35,6 +35,10 @@ class ProcessSpec:
     # 预警容差（±%，相对批次稳态基准）：预测轨迹越出该带即触发页面预警标红。
     # 当前为经验缺省值，正式使用时应对齐各工序工艺标准的允差
     alert_band: float = 0.5
+    # 入口含水率测点（预留字段）：工序间传递链用它与上游出口含水率配对；模板中
+    # 无入口测点的工序保持 None，对应链节自动退化为"出口→出口"配对。新增工序段
+    # （如切丝、掺配）时按工艺顺序插入 PROCESS_SPECS 并按需填写此字段即自动进入链路
+    inlet: str | None = None
 
 
 # 按目标测点列名识别工序段；目标范围参照工艺鱼骨图指标并留有裕量
@@ -54,6 +58,7 @@ PROCESS_SPECS: tuple[ProcessSpec, ...] = (
         target="A叶片加料出口烟叶含水率",
         target_range=(14.0, 25.0),
         alert_band=0.8,
+        inlet="A叶片加料加料前入口含水率",
     ),
     ProcessSpec(
         key="drying",
@@ -62,6 +67,7 @@ PROCESS_SPECS: tuple[ProcessSpec, ...] = (
         target="A叶丝干燥出口叶丝含水率",
         target_range=(8.0, 18.0),
         alert_band=0.5,
+        inlet="A叶丝增温增湿入口烟丝含水率",
     ),
     ProcessSpec(
         key="flavoring",

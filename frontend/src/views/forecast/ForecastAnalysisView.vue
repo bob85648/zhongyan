@@ -18,6 +18,7 @@ import { ElMessage } from 'element-plus'
 import { computed, nextTick, onBeforeUnmount, onMounted, ref } from 'vue'
 import {
   getAlertConfig,
+  getChainAnalysis,
   getForecastOptions,
   getForecastPoints,
   getTrainStatus,
@@ -25,6 +26,8 @@ import {
   trainProcess,
   uploadRawExcel,
   type AlertConfigRow,
+  type ChainAnalysis,
+  type ChainLink,
   type ForecastOption,
   type ForecastPoint,
   type TrainStatusRow,
@@ -39,6 +42,8 @@ const rawImporting = ref(false)
 const trainStatus = ref<TrainStatusRow[]>([])
 const trainingKey = ref('')
 const alertConfigs = ref<AlertConfigRow[]>([])
+const chain = ref<ChainAnalysis | null>(null)
+const chainLoading = ref(false)
 
 const chartRef = ref<HTMLDivElement>()
 let chart: echarts.ECharts | null = null
@@ -207,6 +212,61 @@ async function loadAlertConfig() {
     alertConfigs.value = []
   }
 }
+
+async function loadChain() {
+  chainLoading.value = true
+  try {
+    const response = await getChainAnalysis()
+    chain.value = response.data
+  } catch (error) {
+    // Python 服务未启动或归档为空时静默降级，传递链卡片隐藏
+    chain.value = null
+  } finally {
+    chainLoading.value = false
+  }
+}
+
+/** 链节耦合强度判定：n≈24 时 |r|≥0.41 才具统计显著性（p<0.05） */
+function linkStrength(link: ChainLink): { label: string; type: 'danger' | 'warning' | 'info' } {
+  if (!link.regression) {
+    return { label: '批次不足', type: 'info' }
+  }
+  const absR = Math.abs(link.regression.r)
+  if (absR >= 0.6) {
+    return { label: '强传递', type: 'danger' }
+  }
+  if (absR >= 0.41) {
+    return { label: '中等相关', type: 'warning' }
+  }
+  return { label: '已解耦', type: 'info' }
+}
+
+const chainSummary = computed(() => {
+  if (!chain.value) {
+    return ''
+  }
+  const strong = chain.value.links.filter(
+    (l) => l.regression && Math.abs(l.regression.r) >= 0.6 && l.regression.gain > 0,
+  )
+  const e2e = chain.value.endToEnd
+  const parts: string[] = []
+  if (strong.length) {
+    parts.push(
+      strong
+        .map(
+          (l) =>
+            `${l.fromName}→${l.toName} 为强传递链节（上游 +1% 对应下游 ${l.regression!.gain > 0 ? '+' : ''}${l.regression!.gain.toFixed(2)}%，r=${l.regression!.r.toFixed(2)}），控住${l.fromName}出口即控住${l.toName}出口的批间一致性`,
+        )
+        .join('；'),
+    )
+  }
+  if (e2e.regression) {
+    parts.push(
+      `端到端（${e2e.fromName}出口→${e2e.toName}出口）r=${e2e.regression.r.toFixed(2)}，批间波动经全链路后${Math.abs(e2e.regression.r) < 0.41 ? '基本被各工序闭环与贮柜平衡吸收，不会传导到成品' : '仍有残留传导，需关注'}`,
+    )
+  }
+  return parts.join('。')
+})
 
 async function handleTrain(row: TrainStatusRow) {
   trainingKey.value = row.processKey
@@ -390,6 +450,7 @@ onMounted(() => {
   void loadOptions()
   void loadTrainStatus()
   void loadAlertConfig()
+  void loadChain()
 })
 
 onBeforeUnmount(() => {
@@ -511,6 +572,57 @@ onBeforeUnmount(() => {
       </p>
     </el-card>
 
+    <el-card v-if="chainLoading || chain" shadow="hover" v-loading="chainLoading">
+      <template #header>
+        工序间传递链（真实数据 · 批次级稳态传递{{ chain ? `，${chain.endToEnd.pairedBatches} 个同批次链条` : '' }}）
+      </template>
+      <template v-if="chain">
+        <el-table :data="chain.links" stripe size="small">
+          <el-table-column label="链节" min-width="170">
+            <template #default="{ row }">{{ row.fromName }} → {{ row.toName }}</template>
+          </el-table-column>
+          <el-table-column prop="relation" label="配对方式" width="100" />
+          <el-table-column prop="pairedBatches" label="批次" width="60" />
+          <el-table-column label="贮柜间隔" width="90">
+            <template #default="{ row }">
+              {{ row.gapHoursMedian !== null ? `${row.gapHoursMedian} 小时` : '--' }}
+            </template>
+          </el-table-column>
+          <el-table-column label="传递增益" width="110">
+            <template #default="{ row }">
+              <template v-if="row.regression">
+                {{ row.regression.gain > 0 ? '+' : '' }}{{ row.regression.gain.toFixed(2) }}%/1%
+              </template>
+              <template v-else>--</template>
+            </template>
+          </el-table-column>
+          <el-table-column label="相关 r" width="80">
+            <template #default="{ row }">
+              {{ row.regression ? row.regression.r.toFixed(2) : '--' }}
+            </template>
+          </el-table-column>
+          <el-table-column label="判定" min-width="90">
+            <template #default="{ row }">
+              <el-tag :type="linkStrength(row).type" size="small">{{ linkStrength(row).label }}</el-tag>
+            </template>
+          </el-table-column>
+        </el-table>
+        <div v-if="chain.internals.length" class="chain-internals">
+          段内吸收：
+          <span v-for="item in chain.internals" :key="item.processKey" class="chain-internal-item">
+            {{ item.processName }}入口→出口增益 {{ item.regression.gain.toFixed(2) }}
+            （入口批间波动被吸收约 {{ Math.max(0, Math.round((1 - Math.abs(item.regression.gain)) * 100)) }}%）
+          </span>
+        </div>
+        <p v-if="chainSummary" class="alert-note">解读：{{ chainSummary }}。</p>
+        <p class="alert-note">
+          方法：同批次号在各工序正常段的稳态水分（中位数）跨批次回归；相邻工序间隔贮柜停留为小时级，
+          链路量化的是批次均值层面的传递强度，段内瞬时波动由各工序 60/300 秒预测模型负责。
+          链路顺序与入口测点在 PROCESS_SPECS 配置（含预留字段），新增工序段自动进入链路。
+        </p>
+      </template>
+    </el-card>
+
     <el-card v-if="trainStatus.length" shadow="hover">
       <template #header>模型训练（数据随导入自动归档，批次≥2 可训练）</template>
       <el-table :data="trainStatus" stripe>
@@ -614,6 +726,16 @@ onBeforeUnmount(() => {
   font-size: 12px;
   line-height: 1.7;
   color: var(--text-secondary);
+}
+
+.chain-internals {
+  margin-top: 12px;
+  font-size: 13px;
+  color: var(--text-main);
+}
+
+.chain-internal-item {
+  margin-right: 18px;
 }
 
 @media (max-width: 900px) {
