@@ -180,8 +180,10 @@ export interface WhatIfResult {
 }
 
 export function getChainWhatIf(fromKey: string, delta: number) {
+  // 归档变化后传递链缓存失效，冷缓存推演与 chain-analysis 同样需要全量重算
   return http.get<never, ApiResponse<WhatIfResult>>('/forecast/chain-whatif', {
     params: { fromKey, delta },
+    timeout: 300000,
   })
 }
 

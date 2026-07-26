@@ -161,8 +161,10 @@ POST /api/forecast/predict-latest        # Java 网关，转发至 Python /predi
 自带两个数据源适配器（工厂接入只改配置或仿写一个适配器）：
 
 - `postgres`：数采落中间库场景，长表 `collect_time/batch_no/metric_name/metric_value`，
-  按自增 id 水位增量消费（`ml/replay_feed.py` 可把真实归档批次回放进同构的
-  仿真表 `stg_realtime_feed`，用于无工厂数据源时的全链路验证）；
+  按自增 id 水位增量消费，带 `graceSeconds` 提交宽限期（缓解并发写入的序列
+  空洞丢行；如实声明：宽限只能缓解不能根除，写入端应尽量单连接顺序提交）。
+  `ml/replay_feed.py` 可把真实归档批次回放进同构的仿真表 `stg_realtime_feed`，
+  用于无工厂数据源时的全链路验证；
 - `directory`：数采写 CSV 文件场景，列 `time,batch_no,metric_name,metric_value`。
 
 > 给 AI 的提示词（接入工厂真实数据源时）：工厂实时数据位于 `<数据库类型/表名
