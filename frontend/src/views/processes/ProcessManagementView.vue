@@ -4,9 +4,10 @@
  * 文件说明：工序管理页面，负责以结构化表格方式展示工序主数据，
  * 支持工序名称搜索、排序、快捷跳转和详情弹窗查看。
  * 主要职责：
- * 1. 加载工序列表并提供前端搜索和排序能力。
- * 2. 通过弹窗展示工序简要详情，避免主页面信息过载。
- * 3. 提供进入数据类别管理、批次分析和质量分析的快捷入口。
+ * 1. 展示制丝工艺流程总览，帮助业务人员先建立整体工艺认知再查看工序明细。
+ * 2. 加载工序列表并提供前端搜索和排序能力。
+ * 3. 通过弹窗展示工序简要详情，避免主页面信息过载。
+ * 4. 提供进入数据类别管理、批次分析和质量分析的快捷入口。
  * 开发者：czd
  */
 import { ElMessage } from 'element-plus'
@@ -18,6 +19,7 @@ import {
   type ProcessDetail,
   type ProcessSummary,
 } from '@/api/master'
+import ProcessFlowChart from '@/components/ProcessFlowChart.vue'
 
 type SortField = 'processName' | 'processCode' | 'variableCount' | 'batchCount' | 'dataPointCount'
 
@@ -129,6 +131,11 @@ onMounted(() => {
         <el-button @click="goToQualityAnalysis">进入质量分析</el-button>
       </div>
     </section>
+
+    <el-card shadow="hover">
+      <template #header>制丝工艺流程总览</template>
+      <ProcessFlowChart />
+    </el-card>
 
     <el-card shadow="hover">
       <template #header>查询条件</template>
