@@ -14,8 +14,9 @@ import tempfile
 from pathlib import Path
 
 from fastapi import FastAPI, HTTPException, UploadFile
+from ml.closed_loop.model_store import load_latest
 from ml.closed_loop.real_data import NORMAL_LABEL, normal_segment, parse_wide_excel
-from ml.closed_loop.within_batch import evaluate_horizon
+from ml.closed_loop.within_batch import build_invariant_features, evaluate_horizon
 
 HORIZON_STEPS = 6  # 60 秒
 MODEL_VERSION = "auto-clean-v1"
@@ -48,19 +49,54 @@ async def clean_predict(file: UploadFile) -> dict:
     )
     segment = normal_segment(data)
 
-    result = evaluate_horizon(segment, target, HORIZON_STEPS)
-    if result is None:
-        raise HTTPException(status_code=400, detail="正常段样本不足，无法完成批次内建模")
-
-    forecast = [
-        {
-            "forecastTime": ts.strftime("%Y-%m-%d %H:%M:%S"),
-            "horizonSeconds": HORIZON_STEPS * 10,
-            "predictedValue": round(float(row["hgbdt"]), 4),
-            "actualValue": round(float(row["y_true"]), 4),
+    # 优先使用已训练的跨批次持久化模型（增量式，全段推理）；无模型时退回批次内建模
+    stored = load_latest(data.spec.key, HORIZON_STEPS * 10)
+    if stored is not None:
+        feats, y = build_invariant_features(segment, target)
+        y_future = y.shift(-HORIZON_STEPS)
+        mask = feats["y_now"].notna() & feats["y_rstd"].notna() & y_future.notna()
+        feats, y_future = feats.loc[mask], y_future.loc[mask]
+        if len(feats) < 60:
+            raise HTTPException(status_code=400, detail="正常段样本不足，无法完成预测")
+        pred = feats["y_now"] + stored.predict_aligned(feats.drop(columns=["y_now"]))
+        err = (pred - y_future).abs()
+        err_persist = (feats["y_now"] - y_future).abs()
+        algo = stored.meta.get("algo", "ridge")
+        model_version = stored.version
+        metrics_payload = {
+            "maePersistence": round(float(err_persist.mean()), 4),
+            "maeModel": round(float(err.mean()), 4),
+            "skill": round(float(1 - err.mean() / max(err_persist.mean(), 1e-9)), 4),
         }
-        for ts, row in result.eval_frame.iterrows()
-    ]
+        forecast = [
+            {
+                "forecastTime": ts.strftime("%Y-%m-%d %H:%M:%S"),
+                "horizonSeconds": HORIZON_STEPS * 10,
+                "predictedValue": round(float(p_), 4),
+                "actualValue": round(float(a_), 4),
+            }
+            for ts, p_, a_ in zip(feats.index, pred, y_future)
+        ]
+    else:
+        result = evaluate_horizon(segment, target, HORIZON_STEPS)
+        if result is None:
+            raise HTTPException(status_code=400, detail="正常段样本不足，无法完成批次内建模")
+        algo = "hgbdt"
+        model_version = MODEL_VERSION
+        metrics_payload = {
+            "maePersistence": round(result.metrics["persistence"]["mae"], 4),
+            "maeModel": round(result.metrics["hgbdt"]["mae"], 4),
+            "skill": round(result.metrics["hgbdt"]["skill"], 4),
+        }
+        forecast = [
+            {
+                "forecastTime": ts.strftime("%Y-%m-%d %H:%M:%S"),
+                "horizonSeconds": HORIZON_STEPS * 10,
+                "predictedValue": round(float(row["hgbdt"]), 4),
+                "actualValue": round(float(row["y_true"]), 4),
+            }
+            for ts, row in result.eval_frame.iterrows()
+        ]
 
     return {
         "processKey": data.spec.key,
@@ -68,8 +104,8 @@ async def clean_predict(file: UploadFile) -> dict:
         "metricCode": target,
         "metricName": target,
         "batchNo": data.batch_no,
-        "algo": "hgbdt",
-        "modelVersion": MODEL_VERSION,
+        "algo": algo,
+        "modelVersion": model_version,
         "cleaning": {
             "totalRows": int(len(data.values)),
             "normalRows": int(len(segment)),
@@ -77,10 +113,6 @@ async def clean_predict(file: UploadFile) -> dict:
             "tailRows": int(labels.get("料尾", 0)),
             "outOfRangeRows": out_of_range,
         },
-        "metrics": {
-            "maePersistence": round(result.metrics["persistence"]["mae"], 4),
-            "maeModel": round(result.metrics["hgbdt"]["mae"], 4),
-            "skill": round(result.metrics["hgbdt"]["skill"], 4),
-        },
+        "metrics": metrics_payload,
         "forecast": forecast,
     }

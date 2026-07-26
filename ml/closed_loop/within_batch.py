@@ -67,6 +67,30 @@ def build_features(
     return feats, y
 
 
+def build_invariant_features(
+    segment: pd.DataFrame, target: str
+) -> tuple[pd.DataFrame, pd.Series]:
+    """构造水平不变式因果特征（跨批次模型专用）。
+
+    目标特征全部差分化，驱动特征取"当前值 - 滑窗均值"异常量，不保留绝对水平，
+    从而消除批次间稳态水平差异；y_now 列仅用于增量重构，不作为模型输入。
+    """
+    raw, y = build_features(segment, target)
+    feats = pd.DataFrame(index=raw.index)
+    feats["y_now"] = raw["y_now"]
+    for col in raw.columns:
+        if col.startswith("y_lag"):
+            feats[f"dy_{col[5:]}"] = raw["y_now"] - raw[col]
+    feats["y_rstd"] = raw["y_rstd"]
+    feats["y_trend"] = raw["y_trend"]
+    for col in raw.columns:
+        if col.startswith("d_") and not col.endswith("_rmean"):
+            rmean = f"{col}_rmean"
+            if rmean in raw.columns:
+                feats[f"a_{col[2:]}"] = raw[col] - raw[rmean]
+    return feats, y
+
+
 def evaluate_horizon(
     segment: pd.DataFrame, target: str, horizon_steps: int
 ) -> HorizonResult | None:
