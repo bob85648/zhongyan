@@ -22,8 +22,12 @@ cp -r "$ROOT/ml/closed_loop" "$STAGE/ml/closed_loop"
 cp -r "$ROOT/ml/models" "$STAGE/ml/models"
 find "$STAGE" -name '__pycache__' -type d -exec rm -rf {} + 2>/dev/null || true
 
-# 部署手册随包分发
+# 手册随包分发：部署手册作 README，模型维护/扩展手册进 docs/，
+# 保证接手方（含 AI 助手）拿到包即拥有完整改造说明
 cp "$ROOT/docs/factory-deployment-guide.md" "$STAGE/README.md"
+mkdir -p "$STAGE/docs"
+cp "$ROOT/docs/model-maintenance-guide.md" \
+   "$ROOT/docs/extension-and-realtime-guide.md" "$STAGE/docs/"
 
 # Linux 启动脚本
 cat > "$STAGE/start-service.sh" << 'EOF'
