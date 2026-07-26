@@ -26,3 +26,6 @@ logs/
 .env.local
 .env.*.local
 application-local.yml
+
+# 交付打包产物
+dist/
