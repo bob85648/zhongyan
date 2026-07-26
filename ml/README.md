@@ -76,6 +76,19 @@ python -m ml.run_real <数据目录>
   三档时域，persistence 基线对比，时间顺序 70/30 切分
 - 输出在 `ml/reports/real/`；批次数量不足以跨批次建模时，这是真实数据的首选实验形态
 
+## 预测结果接入展示页面
+
+`run_real` 会同时导出 `ml/reports/real/forecast_output.csv`（60 秒时域评估段逐时刻
+预测），通过后端接口导入 `ads_metric_forecast` 表后即可在前端"预测分析"页查看：
+
+1. 运行 `python -m ml.run_real <数据目录>` 生成 `forecast_output.csv`
+2. 打开前端"预测分析"页，点击"上传预测结果 CSV"（对应 `POST /api/forecast/import`，
+   同序列覆盖式更新，重复导入不产生重复数据）
+3. 页面按 工序/批次/时域 选择序列，展示实际 vs 预测曲线与 MAE/最大偏差统计
+
+生产部署时可将第 2 步替换为 Python 定时任务直写 PostgreSQL 的
+`ads_metric_forecast` 表，接口与页面无需改动。
+
 ## 后续路线（对应方案 2027.4"时序建模技术方案"）
 
 1. 批次内时序特征深化：滑窗统计、变化率、工序段耦合特征。

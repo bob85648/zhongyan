@@ -1,3 +1,4 @@
+DROP TABLE IF EXISTS ads_metric_forecast;
 DROP TABLE IF EXISTS batch_statistic;
 DROP TABLE IF EXISTS sensor_data;
 DROP TABLE IF EXISTS import_task;
@@ -100,3 +101,19 @@ CREATE INDEX idx_sensor_data_batch_var_time ON sensor_data (batch_id, variable_i
 CREATE INDEX idx_sensor_data_process_time ON sensor_data (process_id, collect_time DESC);
 CREATE INDEX idx_batch_statistic_batch_var ON batch_statistic (batch_id, variable_id);
 CREATE INDEX idx_import_task_process_created ON import_task (process_id, created_at DESC);
+
+CREATE TABLE ads_metric_forecast (
+    id BIGINT PRIMARY KEY,
+    process_key VARCHAR(64) NOT NULL,
+    process_name VARCHAR(128) NOT NULL,
+    metric_code VARCHAR(255) NOT NULL,
+    metric_name VARCHAR(255) NOT NULL,
+    batch_no VARCHAR(128),
+    forecast_time TIMESTAMP NOT NULL,
+    horizon_seconds INT NOT NULL,
+    predicted_value DECIMAL(18, 6) NOT NULL,
+    actual_value DECIMAL(18, 6),
+    algo VARCHAR(64) NOT NULL,
+    model_version VARCHAR(64) NOT NULL,
+    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+);

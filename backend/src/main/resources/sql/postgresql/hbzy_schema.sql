@@ -7,6 +7,7 @@
  * 开发者：czd
  */
 
+DROP TABLE IF EXISTS ads_metric_forecast;
 DROP TABLE IF EXISTS ads_batch_metric_stat;
 DROP TABLE IF EXISTS dim_process_metric;
 DROP TABLE IF EXISTS fact_process_metric_value;
@@ -110,6 +111,25 @@ CREATE TABLE stg_import_sensor_record (
     error_message VARCHAR(255),
     created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
 );
+
+CREATE TABLE ads_metric_forecast (
+    id BIGINT PRIMARY KEY,
+    process_key VARCHAR(64) NOT NULL,
+    process_name VARCHAR(128) NOT NULL,
+    metric_code VARCHAR(255) NOT NULL,
+    metric_name VARCHAR(255) NOT NULL,
+    batch_no VARCHAR(128),
+    forecast_time TIMESTAMP NOT NULL,
+    horizon_seconds INT NOT NULL,
+    predicted_value DECIMAL(18, 6) NOT NULL,
+    actual_value DECIMAL(18, 6),
+    algo VARCHAR(64) NOT NULL,
+    model_version VARCHAR(64) NOT NULL,
+    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+);
+
+CREATE INDEX idx_ads_metric_forecast_series
+    ON ads_metric_forecast (process_key, batch_no, horizon_seconds, forecast_time);
 
 CREATE INDEX idx_ads_batch_metric_stat_batch_no ON ads_batch_metric_stat (batch_no);
 CREATE INDEX idx_ads_batch_metric_stat_process_id ON ads_batch_metric_stat (process_id);

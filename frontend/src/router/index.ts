@@ -11,6 +11,7 @@
 import { createRouter, createWebHistory } from 'vue-router'
 import BatchAnalysisView from '@/views/batches/BatchAnalysisView.vue'
 import DataGovernanceView from '@/views/governance/DataGovernanceView.vue'
+import ForecastAnalysisView from '@/views/forecast/ForecastAnalysisView.vue'
 import HomeView from '@/views/home/HomeView.vue'
 import ImportView from '@/views/imports/ImportView.vue'
 import LayoutView from '@/views/layout/LayoutView.vue'
@@ -50,6 +51,15 @@ const router = createRouter({
           meta: {
             title: '质量分析',
             description: '从质量等级维度分析不同批次的均值、波动、缺失率与异常率表现。',
+          },
+        },
+        {
+          path: 'forecast',
+          name: 'forecast',
+          component: ForecastAnalysisView,
+          meta: {
+            title: '预测分析',
+            description: '查看时序模型对出口含水率的提前预测结果，以预测偏差辅助过程异常预警。',
           },
         },
         {

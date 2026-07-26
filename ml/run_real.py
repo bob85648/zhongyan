@@ -90,6 +90,7 @@ def main() -> None:
     report.to_csv(REPORT_DIR / "within_batch_metrics.csv", index=False)
     seg_df = pd.DataFrame(seg_info)
     seg_df.to_csv(REPORT_DIR / "segment_overview.csv", index=False)
+    _export_forecast(curves, datasets)
 
     _plot_mae(report, datasets)
     _plot_skill(report, datasets)
@@ -99,6 +100,37 @@ def main() -> None:
 
 
 # ----------------------------------------------------------------------
+def _export_forecast(curves: dict[str, pd.DataFrame], datasets) -> None:
+    """导出预测结果 CSV，供后端 /api/forecast/import 接口导入 ads_metric_forecast 表。
+
+    列结构与表字段一一对应；forecast_time 为被预测时刻（t+h），predicted_value 为
+    模型在 t 时刻给出的预测，actual_value 为该时刻实测值，便于页面直接对比。
+    """
+    by_key = {d.spec.key: d for d in datasets}
+    rows: list[dict[str, object]] = []
+    for key, frame in curves.items():
+        data = by_key[key]
+        for ts, row in frame.iterrows():
+            rows.append(
+                {
+                    "process_key": key,
+                    "process_name": data.spec.name,
+                    "metric_code": data.spec.target,
+                    "metric_name": data.spec.target,
+                    "batch_no": data.batch_no,
+                    "forecast_time": ts.strftime("%Y-%m-%d %H:%M:%S"),
+                    "horizon_seconds": 60,
+                    "predicted_value": round(float(row["hgbdt"]), 4),
+                    "actual_value": round(float(row["y_true"]), 4),
+                    "algo": "hgbdt",
+                    "model_version": "within-batch-v1",
+                }
+            )
+    out = REPORT_DIR / "forecast_output.csv"
+    pd.DataFrame(rows).to_csv(out, index=False)
+    print(f"预测结果已导出: {out} ({len(rows)} 行)")
+
+
 def _plot_mae(report: pd.DataFrame, datasets) -> None:
     sub = report[report["horizon_s"] == 60]
     keys = [d.spec.key for d in datasets]

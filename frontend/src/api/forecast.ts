@@ -1,0 +1,57 @@
+/**
+ * 文件名称：forecast
+ * 文件说明：预测分析接口封装文件，负责预测序列筛选项查询、序列数据点查询与
+ * 预测结果 CSV 上传导入，为预测分析页面提供统一 API 入口。
+ * 主要职责：
+ * 1. 封装预测序列筛选项与数据点查询接口。
+ * 2. 封装预测结果导入接口。
+ * 3. 定义预测分析模块所需的前端类型。
+ * 开发者：czd
+ */
+import http from './http'
+
+interface ApiResponse<T> {
+  code: number
+  message: string
+  data: T
+}
+
+export interface ForecastOption {
+  processKey: string
+  processName: string
+  metricName: string
+  batchNo: string
+  horizonSeconds: number
+  algo: string
+  modelVersion: string
+  pointCount: number
+}
+
+export interface ForecastPoint {
+  forecastTime: string
+  predictedValue: number
+  actualValue: number | null
+}
+
+export interface ForecastImportResult {
+  importedRows: number
+  replacedRows: number
+}
+
+export function getForecastOptions() {
+  return http.get<never, ApiResponse<ForecastOption[]>>('/forecast/options')
+}
+
+export function getForecastPoints(processKey: string, batchNo: string, horizonSeconds: number) {
+  return http.get<never, ApiResponse<ForecastPoint[]>>('/forecast/points', {
+    params: { processKey, batchNo, horizonSeconds },
+  })
+}
+
+export function importForecastCsv(file: File) {
+  const formData = new FormData()
+  formData.append('file', file)
+  return http.post<never, ApiResponse<ForecastImportResult>>('/forecast/import', formData, {
+    headers: { 'Content-Type': 'multipart/form-data' },
+  })
+}

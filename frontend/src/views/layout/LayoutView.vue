@@ -22,6 +22,7 @@ const navItems = [
   { label: '分析概览', to: '/' },
   { label: '批次分析', to: '/batches' },
   { label: '质量分析', to: '/quality' },
+  { label: '预测分析', to: '/forecast' },
   { label: '导入任务', to: '/imports' },
   { label: '数据治理', to: '/data-governance' },
   { label: '工序管理', to: '/process-management' },
