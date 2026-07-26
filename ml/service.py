@@ -10,13 +10,20 @@
 运行方式：python -m uvicorn ml.service:app --port 8001（仓库根目录）
 """
 
+import re
 import tempfile
 from pathlib import Path
 
 from fastapi import FastAPI, HTTPException, UploadFile
-from ml.closed_loop.model_store import load_latest
+from pydantic import BaseModel
+
+from ml.closed_loop.model_store import MODELS_DIR, load_latest
 from ml.closed_loop.real_data import NORMAL_LABEL, normal_segment, parse_wide_excel
 from ml.closed_loop.within_batch import build_invariant_features, evaluate_horizon
+from ml.closed_loop.real_data import PROCESS_SPECS
+from ml.train_process import train_process_dir
+
+ARCHIVE_DIR = Path(__file__).parent / "data" / "archive"
 
 HORIZON_STEPS = 6  # 60 秒
 MODEL_VERSION = "auto-clean-v1"
@@ -39,6 +46,12 @@ async def clean_predict(file: UploadFile) -> dict:
             data = parse_wide_excel(Path(tmp.name))
         except ValueError as exc:
             raise HTTPException(status_code=400, detail=str(exc))
+
+    # 原始文件按 工序/批次 归档，作为后续前端触发训练的数据积累
+    safe_batch = re.sub(r"[^0-9A-Za-z_-]", "_", data.batch_no or "unknown")
+    archive_path = ARCHIVE_DIR / data.spec.key / f"{safe_batch}.xlsx"
+    archive_path.parent.mkdir(parents=True, exist_ok=True)
+    archive_path.write_bytes(content)
 
     target = data.spec.target
     labels = data.validity[target].value_counts().to_dict()
@@ -115,4 +128,64 @@ async def clean_predict(file: UploadFile) -> dict:
         },
         "metrics": metrics_payload,
         "forecast": forecast,
+    }
+
+
+class TrainRequest(BaseModel):
+    processKey: str
+
+
+@app.get("/train-status")
+def train_status() -> list[dict]:
+    """各工序的归档批次数与最新模型信息，供前端训练管理卡片展示。"""
+    import json
+
+    rows = []
+    for spec in PROCESS_SPECS:
+        archive = ARCHIVE_DIR / spec.key
+        batches = sorted(p.stem for p in archive.glob("*.xlsx")) if archive.exists() else []
+        latest = None
+        metas = sorted(MODELS_DIR.glob(f"{spec.key}_60s_v*.json")) if MODELS_DIR.exists() else []
+        if metas:
+            meta = json.loads(metas[-1].read_text(encoding="utf-8"))
+            latest = {
+                "version": meta["version"],
+                "algo": meta["algo"],
+                "trainBatches": len(meta["train_batches"]),
+                "cvSkillPct": meta.get("cv_skill_pct"),
+            }
+        rows.append({
+            "processKey": spec.key,
+            "processName": spec.name,
+            "archivedBatches": len(batches),
+            "batchNos": batches,
+            "latestModel": latest,
+        })
+    return rows
+
+
+@app.post("/train")
+def train(req: TrainRequest) -> dict:
+    """跨批次训练指定工序（60s 与 300s 两档），返回各时域结果摘要。"""
+    archive = ARCHIVE_DIR / req.processKey
+    if not archive.exists():
+        raise HTTPException(status_code=400, detail="该工序尚无归档批次，请先在页面导入原始批次数据")
+    try:
+        results = train_process_dir(str(archive), req.processKey)
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc))
+    return {
+        "processKey": req.processKey,
+        "results": [
+            {
+                "horizonSeconds": r["horizon_seconds"],
+                "version": r["version"],
+                "algo": r["algo"],
+                "trainBatches": len(r["train_batches"]),
+                "cvMaeBest": r["cv_mae_best"],
+                "cvMaePersistence": r["cv_mae_persistence"],
+                "cvSkillPct": r["cv_skill_pct"],
+            }
+            for r in results
+        ],
     }

@@ -10,6 +10,7 @@
  */
 package com.hubeizhongyan.module.forecast.controller;
 
+import com.fasterxml.jackson.databind.JsonNode;
 import com.hubeizhongyan.common.domain.ApiResponse;
 import com.hubeizhongyan.module.forecast.dto.ForecastImportResponse;
 import com.hubeizhongyan.module.forecast.dto.ForecastOptionResponse;
@@ -44,6 +45,16 @@ public class ForecastController {
         @RequestParam int horizonSeconds) {
         return ApiResponse.success(
             forecastService.listPoints(processKey, batchNo, horizonSeconds));
+    }
+
+    @GetMapping("/train-status")
+    public ApiResponse<JsonNode> trainStatus() {
+        return ApiResponse.success(forecastService.trainStatus());
+    }
+
+    @PostMapping("/train")
+    public ApiResponse<JsonNode> train(@RequestParam String processKey) {
+        return ApiResponse.success("训练完成", forecastService.train(processKey));
     }
 
     @PostMapping("/upload-raw")

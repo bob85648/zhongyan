@@ -60,7 +60,15 @@ def main() -> None:
         train_horizon(datasets, horizon_steps)
 
 
-def train_horizon(datasets, horizon_steps: int) -> None:
+def train_process_dir(data_dir: str, process_key: str) -> list[dict]:
+    """供服务调用的训练入口：训练指定工序全部时域，返回各时域结果摘要。"""
+    datasets = [d for d in load_directory(data_dir) if d.spec.key == process_key]
+    if len(datasets) < 2:
+        raise ValueError(f"工序 {process_key} 归档批次不足 2 个，无法跨批次训练")
+    return [train_horizon(datasets, h) for h in HORIZONS]
+
+
+def train_horizon(datasets, horizon_steps: int) -> dict:
     print(f"\n############ 预测时域 {horizon_steps * 10} 秒 ############")
     batches: dict[str, pd.DataFrame] = {}
     for data in datasets:
@@ -140,6 +148,12 @@ def train_horizon(datasets, horizon_steps: int) -> None:
     path = save_model(datasets[0].spec.key, horizon_steps * 10, final_model, meta)
     print(f"\n最终模型已保存: {path}")
     print(f"训练批次: {meta['train_batches']}")
+    return {
+        **meta,
+        "version": path.stem.split("_")[-1],
+        "horizon_seconds": horizon_steps * 10,
+        "model_path": str(path),
+    }
 
 
 if __name__ == "__main__":

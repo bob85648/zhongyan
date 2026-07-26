@@ -190,6 +190,32 @@ public class ForecastServiceImpl implements ForecastService {
             .build();
     }
 
+    @Override
+    public JsonNode trainStatus() {
+        try {
+            String response = restTemplate.getForObject(
+                mlServiceBaseUrl + "/train-status", String.class);
+            return objectMapper.readTree(response);
+        } catch (RestClientException | IOException exc) {
+            throw new BusinessException("训练状态查询失败，请确认 Python 服务已启动: " + exc.getMessage());
+        }
+    }
+
+    @Override
+    public JsonNode train(String processKey) {
+        try {
+            HttpHeaders headers = new HttpHeaders();
+            headers.setContentType(MediaType.APPLICATION_JSON);
+            String response = restTemplate.postForObject(
+                mlServiceBaseUrl + "/train",
+                new HttpEntity<>("{\"processKey\":\"" + processKey + "\"}", headers),
+                String.class);
+            return objectMapper.readTree(response);
+        } catch (RestClientException | IOException exc) {
+            throw new BusinessException("模型训练失败: " + exc.getMessage());
+        }
+    }
+
     /**
      * 调用 Python 清洗预测服务。文件以 multipart 转发，服务同步返回清洗与预测结果。
      */

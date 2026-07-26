@@ -78,3 +78,40 @@ export function uploadRawExcel(file: File) {
     timeout: 300000,
   })
 }
+
+export interface TrainStatusRow {
+  processKey: string
+  processName: string
+  archivedBatches: number
+  batchNos: string[]
+  latestModel: {
+    version: string
+    algo: string
+    trainBatches: number
+    cvSkillPct: number | null
+  } | null
+}
+
+export interface TrainResult {
+  processKey: string
+  results: Array<{
+    horizonSeconds: number
+    version: string
+    algo: string
+    trainBatches: number
+    cvMaeBest: number
+    cvMaePersistence: number
+    cvSkillPct: number
+  }>
+}
+
+export function getTrainStatus() {
+  return http.get<never, ApiResponse<TrainStatusRow[]>>('/forecast/train-status')
+}
+
+export function trainProcess(processKey: string) {
+  return http.post<never, ApiResponse<TrainResult>>('/forecast/train', null, {
+    params: { processKey },
+    timeout: 600000,
+  })
+}

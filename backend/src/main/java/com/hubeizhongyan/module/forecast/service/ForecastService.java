@@ -13,6 +13,7 @@ package com.hubeizhongyan.module.forecast.service;
 import com.hubeizhongyan.module.forecast.dto.ForecastImportResponse;
 import com.hubeizhongyan.module.forecast.dto.ForecastOptionResponse;
 import com.hubeizhongyan.module.forecast.dto.ForecastPointResponse;
+import com.fasterxml.jackson.databind.JsonNode;
 import com.hubeizhongyan.module.forecast.dto.RawImportResponse;
 import java.util.List;
 import org.springframework.web.multipart.MultipartFile;
@@ -26,4 +27,8 @@ public interface ForecastService {
     ForecastImportResponse importCsv(MultipartFile file);
 
     RawImportResponse importRawExcel(MultipartFile file);
+
+    JsonNode trainStatus();
+
+    JsonNode train(String processKey);
 }

@@ -17,10 +17,13 @@ import { computed, nextTick, onBeforeUnmount, onMounted, ref } from 'vue'
 import {
   getForecastOptions,
   getForecastPoints,
+  getTrainStatus,
   importForecastCsv,
+  trainProcess,
   uploadRawExcel,
   type ForecastOption,
   type ForecastPoint,
+  type TrainStatusRow,
 } from '@/api/forecast'
 
 const options = ref<ForecastOption[]>([])
@@ -29,6 +32,8 @@ const points = ref<ForecastPoint[]>([])
 const loading = ref(false)
 const importing = ref(false)
 const rawImporting = ref(false)
+const trainStatus = ref<TrainStatusRow[]>([])
+const trainingKey = ref('')
 
 const chartRef = ref<HTMLDivElement>()
 let chart: echarts.ECharts | null = null
@@ -86,6 +91,32 @@ async function loadPoints() {
   }
 }
 
+async function loadTrainStatus() {
+  try {
+    const response = await getTrainStatus()
+    trainStatus.value = response.data
+  } catch (error) {
+    // Python 服务未启动时静默降级，训练卡片显示为空
+    trainStatus.value = []
+  }
+}
+
+async function handleTrain(row: TrainStatusRow) {
+  trainingKey.value = row.processKey
+  try {
+    const response = await trainProcess(row.processKey)
+    const parts = response.data.results.map(
+      (r) => `${r.horizonSeconds}秒: ${r.version} (${r.algo}, 技能分 ${r.cvSkillPct > 0 ? '+' : ''}${r.cvSkillPct}%)`,
+    )
+    ElMessage.success(`${row.processName} 训练完成 —— ${parts.join('；')}`)
+    await loadTrainStatus()
+  } catch (error) {
+    ElMessage.error('训练失败：归档批次不足 2 个，或 Python 服务未启动')
+  } finally {
+    trainingKey.value = ''
+  }
+}
+
 async function handleRawImport(file: File) {
   rawImporting.value = true
   try {
@@ -96,7 +127,7 @@ async function handleRawImport(file: File) {
         `（料头 ${r.headRows}、料尾 ${r.tailRows}、超范围 ${r.outOfRangeRows}），` +
         `模型 MAE ${r.maeModel.toFixed(4)}，入库 ${r.importedPoints} 个预测点`,
     )
-    await loadOptions()
+    await Promise.all([loadOptions(), loadTrainStatus()])
   } catch (error) {
     ElMessage.error('清洗预测失败，请确认文件为原始批次宽表且 Python 清洗服务已启动')
   } finally {
@@ -195,6 +226,7 @@ function renderChart() {
 
 onMounted(() => {
   void loadOptions()
+  void loadTrainStatus()
 })
 
 onBeforeUnmount(() => {
@@ -261,6 +293,37 @@ onBeforeUnmount(() => {
         {{ selectedOption ? `${selectedOption.processName} · ${selectedOption.metricName}` : '实际 vs 预测对比' }}
       </template>
       <div ref="chartRef" class="chart-box"></div>
+    </el-card>
+
+    <el-card v-if="trainStatus.length" shadow="hover">
+      <template #header>模型训练（数据随导入自动归档，批次≥2 可训练）</template>
+      <el-table :data="trainStatus" stripe>
+        <el-table-column prop="processName" label="工序" min-width="130" />
+        <el-table-column prop="archivedBatches" label="已归档批次" width="110" />
+        <el-table-column label="最新模型" min-width="220">
+          <template #default="{ row }">
+            <template v-if="row.latestModel">
+              {{ row.latestModel.version }} ({{ row.latestModel.algo }},
+              {{ row.latestModel.trainBatches }} 批次, 技能分
+              {{ row.latestModel.cvSkillPct != null ? `${row.latestModel.cvSkillPct > 0 ? '+' : ''}${row.latestModel.cvSkillPct}%` : '--' }})
+            </template>
+            <template v-else>尚未训练</template>
+          </template>
+        </el-table-column>
+        <el-table-column label="操作" width="140" fixed="right">
+          <template #default="{ row }">
+            <el-button
+              type="primary"
+              link
+              :disabled="row.archivedBatches < 2"
+              :loading="trainingKey === row.processKey"
+              @click="handleTrain(row)"
+            >
+              训练模型
+            </el-button>
+          </template>
+        </el-table-column>
+      </el-table>
     </el-card>
   </div>
 </template>
