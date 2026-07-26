@@ -228,6 +228,18 @@ public class ForecastServiceImpl implements ForecastService {
     }
 
     @Override
+    public JsonNode chainWhatIf(String fromKey, double delta) {
+        try {
+            String response = restTemplate.getForObject(
+                mlServiceBaseUrl + "/chain-whatif?fromKey={fromKey}&delta={delta}",
+                String.class, fromKey, String.valueOf(delta));
+            return objectMapper.readTree(response);
+        } catch (RestClientException | IOException exc) {
+            throw new BusinessException("链式推演调用失败: " + exc.getMessage());
+        }
+    }
+
+    @Override
     public JsonNode chainAnalysis() {
         try {
             String response = restTemplate.getForObject(

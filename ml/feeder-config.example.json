@@ -1,0 +1,25 @@
+{
+  "processKey": "drying",
+  "pollSeconds": 10,
+  "windowMinutes": 15,
+  "horizons": [60, 300],
+  "batchIdleSeconds": 120,
+  "outputDir": "feeder-output",
+  "predictUrl": "http://localhost:8001/predict-latest",
+  "source": {
+    "mode": "postgres",
+    "host": "localhost",
+    "port": 5432,
+    "dbname": "hbzy",
+    "user": "postgres",
+    "password": "123456",
+    "table": "stg_realtime_feed"
+  },
+  "batchReflow": {
+    "enabled": true,
+    "minRowsPerBatch": 120,
+    "importUrl": "http://localhost:8080/api/imports/upload",
+    "trainUrl": "http://localhost:8080/api/forecast/train",
+    "autoTrainAfterNewBatches": 3
+  }
+}

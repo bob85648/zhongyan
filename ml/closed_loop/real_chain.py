@@ -186,3 +186,109 @@ def analyze_chain(data_dir: str | Path) -> dict:
         "internals": internals,
         "endToEnd": end_to_end,
     }
+
+
+# 链节相关系数显著性阈值：n≈24 批次时 |r|≥0.41 对应 p<0.05，与前端判定一致
+SIGNIFICANT_R = 0.41
+
+
+def what_if(chain: dict, from_key: str, delta: float) -> dict:
+    """链式 what-if 推演：某工序出口稳态偏移 delta 后，下游各工序的预期响应。
+
+    完全基于 analyze_chain 量化出的批次级传递增益，不引入任何假设参数：
+    - 显著链节（|r|≥SIGNIFICANT_R）按回归增益传递；
+    - 不显著链节按"无证据传递"处理，响应记 0 并如实标注"已解耦"；
+    - 配对批次不足的链节中止推演并说明原因。
+    推演的是批次均值层面的稳态响应，段内瞬时波动由 60/300 秒预测模型负责。
+    """
+    links = chain.get("links", [])
+    internals = {item["processKey"]: item for item in chain.get("internals", [])}
+    if not links:
+        raise ValueError("传递链数据为空，无法推演")
+    order = [links[0]["fromKey"]] + [link["toKey"] for link in links]
+    names = {links[0]["fromKey"]: links[0]["fromName"]}
+    for link in links:
+        names[link["toKey"]] = link["toName"]
+    if from_key not in order:
+        raise ValueError(f"未知工序: {from_key}")
+
+    steps = [{
+        "processKey": from_key,
+        "processName": names[from_key],
+        "deltaInlet": None,
+        "deltaExit": round(delta, 4),
+        "verdict": "假设扰动起点",
+        "detail": f"假设{names[from_key]}出口稳态偏移 {delta:+.2f}",
+    }]
+    current = float(delta)
+    reached = False
+    for link in links:
+        if link["fromKey"] == from_key:
+            reached = True
+        if not reached:
+            continue
+        reg = link["regression"]
+        step = {
+            "processKey": link["toKey"],
+            "processName": link["toName"],
+            "deltaInlet": None,
+            "deltaExit": None,
+            "verdict": "",
+            "detail": "",
+        }
+        if reg is None:
+            step["verdict"] = "无法推演"
+            step["detail"] = f"{link['fromName']}→{link['toName']} 配对批次不足，链路在此中止"
+            steps.append(step)
+            break
+        significant = abs(reg["r"]) >= SIGNIFICANT_R
+        if not significant:
+            step["deltaExit"] = 0.0
+            step["verdict"] = "已解耦"
+            step["detail"] = (
+                f"{link['fromName']}→{link['toName']} 批间相关不显著"
+                f"（r={reg['r']:+.2f}，|r|<{SIGNIFICANT_R}），无证据传递，预计≈不变"
+            )
+            steps.append(step)
+            current = 0.0
+            continue
+        if link["relation"] == "出口→入口":
+            delta_inlet = reg["gain"] * current
+            step["deltaInlet"] = round(delta_inlet, 4)
+            internal = internals.get(link["toKey"])
+            if internal is None:
+                step["verdict"] = "无法推演"
+                step["detail"] = (
+                    f"入口预计 {delta_inlet:+.3f}（链节增益 {reg['gain']:+.2f}，r={reg['r']:+.2f}），"
+                    f"但{link['toName']}段内入口→出口传递未量化，链路在此中止"
+                )
+                steps.append(step)
+                break
+            internal_gain = internal["regression"]["gain"]
+            delta_exit = delta_inlet * internal_gain
+            step["deltaExit"] = round(delta_exit, 4)
+            step["verdict"] = "显著传递"
+            step["detail"] = (
+                f"入口 {delta_inlet:+.3f}（链节增益 {reg['gain']:+.2f}，r={reg['r']:+.2f}）"
+                f"× 段内吸收后出口 {delta_exit:+.3f}（段内增益 {internal_gain:+.2f}）"
+            )
+        else:
+            delta_exit = reg["gain"] * current
+            step["deltaExit"] = round(delta_exit, 4)
+            step["verdict"] = "显著传递"
+            step["detail"] = (
+                f"出口预计 {delta_exit:+.3f}（{link['relation']}增益 {reg['gain']:+.2f}，r={reg['r']:+.2f}）"
+            )
+        steps.append(step)
+        current = float(step["deltaExit"])
+
+    return {
+        "fromKey": from_key,
+        "fromName": names[from_key],
+        "delta": round(float(delta), 4),
+        "steps": steps,
+        "method": (
+            "基于同批次号跨工序稳态水分（正常段中位数）的批次级回归增益推演；"
+            f"|r|≥{SIGNIFICANT_R} 视为显著，不显著链节按无证据传递处理"
+        ),
+    }

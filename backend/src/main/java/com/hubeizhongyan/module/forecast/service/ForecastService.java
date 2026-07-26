@@ -36,5 +36,7 @@ public interface ForecastService {
 
     JsonNode chainAnalysis();
 
+    JsonNode chainWhatIf(String fromKey, double delta);
+
     JsonNode predictLatest(JsonNode payload);
 }

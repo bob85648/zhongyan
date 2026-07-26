@@ -19,7 +19,7 @@ from fastapi import FastAPI, HTTPException, UploadFile
 from pydantic import BaseModel
 
 from ml.closed_loop.model_store import MODELS_DIR, load_latest
-from ml.closed_loop.real_chain import analyze_chain
+from ml.closed_loop.real_chain import analyze_chain, what_if
 from ml.closed_loop.real_data import NORMAL_LABEL, normal_segment, parse_wide_excel
 from ml.closed_loop.within_batch import build_invariant_features, evaluate_horizon
 from ml.closed_loop.real_data import PROCESS_SPECS
@@ -162,6 +162,15 @@ def chain_analysis() -> dict:
         _chain_cache["result"] = analyze_chain(ARCHIVE_DIR)
         _chain_cache["signature"] = signature
     return _chain_cache["result"]
+
+
+@app.get("/chain-whatif")
+def chain_whatif(fromKey: str, delta: float) -> dict:
+    """链式 what-if 沙盘：某工序出口偏移 delta 后下游的预期稳态响应。"""
+    try:
+        return what_if(chain_analysis(), fromKey, delta)
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc))
 
 
 @app.get("/alert-config")

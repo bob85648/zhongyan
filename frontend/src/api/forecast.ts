@@ -160,6 +160,29 @@ export interface ChainAnalysis {
   }
 }
 
+export interface WhatIfStep {
+  processKey: string
+  processName: string
+  deltaInlet: number | null
+  deltaExit: number | null
+  verdict: string
+  detail: string
+}
+
+export interface WhatIfResult {
+  fromKey: string
+  fromName: string
+  delta: number
+  steps: WhatIfStep[]
+  method: string
+}
+
+export function getChainWhatIf(fromKey: string, delta: number) {
+  return http.get<never, ApiResponse<WhatIfResult>>('/forecast/chain-whatif', {
+    params: { fromKey, delta },
+  })
+}
+
 export function getChainAnalysis() {
   // 首次计算需解析全部归档批次（百批次约一分多钟），此后走服务端缓存即时返回
   return http.get<never, ApiResponse<ChainAnalysis>>('/forecast/chain-analysis', {

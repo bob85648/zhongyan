@@ -147,12 +147,29 @@ POST /api/forecast/predict-latest        # Java 网关，转发至 Python /predi
 返回：当前值、`horizonSeconds` 秒后的预测值、稳态基准（窗口中位数）、
 预警判定（|预测−基准| 是否越出工艺容差）、模型版本与单次时延。
 
-接入实时数据只差一个"搬运工"：一个定时任务（如每 10 秒）从数采侧取最近
-窗口调用该接口，把返回写入展示/报警通道。数采侧三种常见形态的接法：
+**搬运工已实现**：`ml/realtime_feeder.py`（配置样例 `ml/feeder-config.example.json`），
+运行 `python -m ml.realtime_feeder <config.json>`，每个工序一个实例。它做三件事：
 
-1. **中间库轮询**：数采落 PostgreSQL/Oracle 中间表 → 定时 SELECT 最近 15 分钟 → 调接口；
-2. **文件增量**：数采按分钟追加文件 → 监听目录读尾部 → 调接口；
-3. **OPC/消息队列**：订阅端缓存最近窗口 → 定时调接口。
+1. **实时预测**：按 `pollSeconds` 从数据源增量拉取，滚动维护当前批次窗口，
+   调 /predict-latest，预测与预警写入 `outputDir/predictions-*.jsonl`（大屏/MES 消费）；
+2. **数据回流**：按批次号累积流数据，批次结束（批次号切换或静默超过
+   `batchIdleSeconds`）自动组装成标准宽表 xlsx，调统一导入接口——分析库 +
+   训练数据区一次到账，与页面手工上传同一条链路；
+3. **自动重训**：回流新批次计满 `autoTrainAfterNewBatches` 个自动触发该工序
+   训练，实现"数据越攒越多、模型越用越准"，无需人工值守。
+
+自带两个数据源适配器（工厂接入只改配置或仿写一个适配器）：
+
+- `postgres`：数采落中间库场景，长表 `collect_time/batch_no/metric_name/metric_value`，
+  按自增 id 水位增量消费（`ml/replay_feed.py` 可把真实归档批次回放进同构的
+  仿真表 `stg_realtime_feed`，用于无工厂数据源时的全链路验证）；
+- `directory`：数采写 CSV 文件场景，列 `time,batch_no,metric_name,metric_value`。
+
+> 给 AI 的提示词（接入工厂真实数据源时）：工厂实时数据位于 `<数据库类型/表名
+> 或文件路径/OPC 地址>`，结构为 `<字段说明>`。请仿照 ml/realtime_feeder.py 中
+> PostgresSource 的 fetch_new_rows(marker) -> (DataFrame[time,batch_no,metric,value],
+> 新水位) 契约实现一个新适配器并注册进 SOURCES，其余（预测/回流/重训）零改动；
+> 用 ml/replay_feed.py 的方式先回放验证再接真源。
 
 模型不需要为实时做任何改造——离线训练与在线推理共用同一套特征构造与
 模型文件，页面训练出新版本后，实时接口自动加载最新版。

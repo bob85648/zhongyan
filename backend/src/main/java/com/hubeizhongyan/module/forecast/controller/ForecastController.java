@@ -67,6 +67,13 @@ public class ForecastController {
         return ApiResponse.success(forecastService.chainAnalysis());
     }
 
+    @GetMapping("/chain-whatif")
+    public ApiResponse<JsonNode> chainWhatIf(
+        @RequestParam String fromKey,
+        @RequestParam double delta) {
+        return ApiResponse.success(forecastService.chainWhatIf(fromKey, delta));
+    }
+
     @PostMapping("/predict-latest")
     public ApiResponse<JsonNode> predictLatest(@RequestBody JsonNode payload) {
         return ApiResponse.success(forecastService.predictLatest(payload));

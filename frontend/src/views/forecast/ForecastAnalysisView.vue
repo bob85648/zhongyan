@@ -19,6 +19,7 @@ import { computed, nextTick, onBeforeUnmount, onMounted, ref } from 'vue'
 import {
   getAlertConfig,
   getChainAnalysis,
+  getChainWhatIf,
   getForecastOptions,
   getForecastPoints,
   getTrainStatus,
@@ -28,6 +29,7 @@ import {
   type AlertConfigRow,
   type ChainAnalysis,
   type ChainLink,
+  type WhatIfResult,
   type ForecastOption,
   type ForecastPoint,
   type TrainStatusRow,
@@ -44,6 +46,10 @@ const trainingKey = ref('')
 const alertConfigs = ref<AlertConfigRow[]>([])
 const chain = ref<ChainAnalysis | null>(null)
 const chainLoading = ref(false)
+const whatIfFrom = ref('')
+const whatIfDelta = ref(0.5)
+const whatIfLoading = ref(false)
+const whatIfResult = ref<WhatIfResult | null>(null)
 
 const chartRef = ref<HTMLDivElement>()
 let chart: echarts.ECharts | null = null
@@ -218,11 +224,42 @@ async function loadChain() {
   try {
     const response = await getChainAnalysis()
     chain.value = response.data
+    if (!whatIfFrom.value && chain.value?.links.length) {
+      whatIfFrom.value = chain.value.links[0].fromKey
+    }
   } catch (error) {
     // Python 服务未启动或归档为空时静默降级，传递链卡片隐藏
     chain.value = null
   } finally {
     chainLoading.value = false
+  }
+}
+
+const chainProcessOptions = computed(() => {
+  if (!chain.value?.links.length) {
+    return []
+  }
+  const links = chain.value.links
+  const options = [{ key: links[0].fromKey, name: links[0].fromName }]
+  links.forEach((link) => options.push({ key: link.toKey, name: link.toName }))
+  // 链尾工序没有下游，不作为推演起点
+  return options.slice(0, -1)
+})
+
+async function runWhatIf() {
+  if (!whatIfFrom.value) {
+    ElMessage.warning('请选择扰动起点工序')
+    return
+  }
+  whatIfLoading.value = true
+  try {
+    const response = await getChainWhatIf(whatIfFrom.value, whatIfDelta.value)
+    whatIfResult.value = response.data
+  } catch (error) {
+    whatIfResult.value = null
+    ElMessage.error(error instanceof Error ? error.message : '链式推演失败')
+  } finally {
+    whatIfLoading.value = false
   }
 }
 
@@ -616,6 +653,59 @@ onBeforeUnmount(() => {
           </span>
         </div>
         <p v-if="chainSummary" class="alert-note">解读：{{ chainSummary }}。</p>
+        <div class="whatif-panel">
+          <div class="whatif-form">
+            <span class="whatif-label">what-if 沙盘推演：假设</span>
+            <el-select v-model="whatIfFrom" class="whatif-select" size="small">
+              <el-option
+                v-for="item in chainProcessOptions"
+                :key="item.key"
+                :label="item.name"
+                :value="item.key"
+              />
+            </el-select>
+            <span class="whatif-label">出口稳态偏移</span>
+            <el-input-number
+              v-model="whatIfDelta"
+              :step="0.1"
+              :min="-3"
+              :max="3"
+              size="small"
+              class="whatif-input"
+            />
+            <span class="whatif-label">%</span>
+            <el-button type="primary" size="small" :loading="whatIfLoading" @click="runWhatIf">
+              推演下游响应
+            </el-button>
+          </div>
+          <el-table v-if="whatIfResult" :data="whatIfResult.steps" size="small" class="alert-table">
+            <el-table-column label="工序" min-width="110">
+              <template #default="{ row }">{{ row.processName }}</template>
+            </el-table-column>
+            <el-table-column label="入口变化" width="110">
+              <template #default="{ row }">
+                {{ row.deltaInlet === null ? '--' : `${row.deltaInlet > 0 ? '+' : ''}${row.deltaInlet.toFixed(3)}%` }}
+              </template>
+            </el-table-column>
+            <el-table-column label="出口变化" width="110">
+              <template #default="{ row }">
+                {{ row.deltaExit === null ? '--' : `${row.deltaExit > 0 ? '+' : ''}${row.deltaExit.toFixed(3)}%` }}
+              </template>
+            </el-table-column>
+            <el-table-column label="判定" width="110">
+              <template #default="{ row }">
+                <el-tag
+                  size="small"
+                  :type="row.verdict === '显著传递' ? 'danger' : row.verdict === '已解耦' ? 'info' : row.verdict === '无法推演' ? 'warning' : 'primary'"
+                >
+                  {{ row.verdict }}
+                </el-tag>
+              </template>
+            </el-table-column>
+            <el-table-column prop="detail" label="依据" min-width="320" show-overflow-tooltip />
+          </el-table>
+          <p v-if="whatIfResult" class="alert-note">{{ whatIfResult.method }}。</p>
+        </div>
         <p class="alert-note">
           方法：同批次号在各工序正常段的稳态水分（中位数）跨批次回归；相邻工序间隔贮柜停留为小时级，
           链路量化的是批次均值层面的传递强度，段内瞬时波动由各工序 60/300 秒预测模型负责。
@@ -727,6 +817,34 @@ onBeforeUnmount(() => {
   font-size: 12px;
   line-height: 1.7;
   color: var(--text-secondary);
+}
+
+.whatif-panel {
+  margin-top: 16px;
+  padding: 14px 16px;
+  border: 1px dashed var(--line-color, #d8e6f5);
+  border-radius: 12px;
+  background: #fafcff;
+}
+
+.whatif-form {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+.whatif-label {
+  color: var(--text-secondary);
+  font-size: 13px;
+}
+
+.whatif-select {
+  width: 130px;
+}
+
+.whatif-input {
+  width: 130px;
 }
 
 .chain-internals {
