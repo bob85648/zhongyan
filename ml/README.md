@@ -1,0 +1,70 @@
+# 制丝工艺闭环建模原型（ml/）
+
+面向襄阳卷烟厂试点项目实施方案的**最小可运行闭环**：数据模拟/清洗 → 单工序分步建模与
+算法对比 → 多级传递函数链耦合仿真 → 批次滚动闭环迭代。在真实历史批次数据归集完成前，
+以按工艺鱼骨图指标目标生成的模拟数据打通全流程；真实数据接入后仅需替换数据源。
+
+## 与实施方案的对应关系
+
+| 实施方案任务 | 本原型对应模块 |
+| --- | --- |
+| 数据清洗（缺失值填充、异常值剔除）、时空对齐、标准化（2026.11） | `closed_loop/data_simulator.py`（含缺失/离群注入）、`closed_loop/dataset.py`（MAD 剔除、插值、批次级特征、时间顺序划分） |
+| 单工序分步模型搭建、算法选型、算法对比试验（2026.12-2027.1） | `closed_loop/models.py`（naive/Ridge/HGBDT）、`closed_loop/train_single.py`（验证集选型、测试集对比） |
+| 多级传递模型、全流程集成、闭环测试、误差溯源（2027.3-4） | `closed_loop/chain_simulation.py`（工序间传递函数 + 逐级前推耦合仿真 + 独立/耦合对比） |
+| 新增样本纳入、迭代调参、持续闭环优化（2027.6-9） | `closed_loop/walk_forward.py`（30 批次起步、逐批预测、滑窗重训、冻结对照、漂移场景） |
+
+## 运行方式
+
+```bash
+pip install -r ml/requirements.txt
+# 在仓库根目录执行
+python -m ml.run_all
+```
+
+输出全部落在 `ml/reports/`（已 gitignore）：
+
+- `single_stage_metrics.csv`：单工序 × 算法对比明细
+- `chain_simulation_detail.csv` / `chain_vs_independent.csv`：耦合闭环仿真明细与汇总
+- `walk_forward_detail.csv`：批次滚动闭环逐批误差
+- `fig1_single_stage_mae.png` / `fig2_error_propagation.png` / `fig3_walk_forward.png`
+- `summary.md`：中文实验总结（结论由实际结果计算生成）
+
+## 实验设计说明
+
+- **两套数据隔离两个问题**：算法对比与耦合仿真使用无漂移数据（回答"模型行不行"）；
+  闭环迭代使用含烘丝工况漂移的数据（回答"漂移了怎么办"）。
+- **杜绝泄漏**：数据集按批次时间顺序划分；测试集不参与算法选型；walk-forward 中
+  模型只见过当前批次之前的数据。
+- **耦合仿真假设**：链首用实测原料入口；此后各工序入口水分/温度替换为传递函数作用后
+  的上游预测值；入口波动特征（std）以训练批次均值近似（部署时中间实测缺失）。
+
+## 接入真实数据
+
+`BatchSimulator.simulate()` 的输出是长表：`batch_no, batch_index, stage, variable,
+minute, value, amb_temp, amb_rh`。真实数据接入时，从正式库 `fact_process_metric_value`
+取数并映射到相同结构即可，示例：
+
+```sql
+SELECT batch_no,
+       metric_code,                -- 映射到 stage + variable
+       process_time,               -- 映射到 minute（按批次内相对时间）
+       metric_value AS value
+FROM fact_process_metric_value
+WHERE process_id = :processId
+ORDER BY batch_no, process_time;
+```
+
+映射要点：
+
+1. `stage`：按 `process_id` / 测点前缀映射到工序 key（见 `process_chain.py`）。
+2. `variable`：控制量映射为 `ctrl_<name>`，入口/出口水分温度映射为
+   `in_moisture` / `in_temp` / `out_moisture` / `out_temp`。
+3. 环境温湿度若无测点，可先以常数占位（特征重要性会自动趋零）。
+
+## 后续路线（对应方案 2027.4"时序建模技术方案"）
+
+1. 批次内时序特征深化：滑窗统计、变化率、工序段耦合特征。
+2. 深度时序模型对比：LSTM/TCN → PatchTST / iTransformer；概率输出（DeepAR 类）
+   支撑置信带展示。
+3. 预测结果落库 `ads_metric_forecast`，由 Spring 后端提供查询接口、前端趋势图叠加
+   预测曲线与置信带。
