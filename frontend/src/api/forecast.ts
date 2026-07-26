@@ -105,6 +105,18 @@ export interface TrainResult {
   }>
 }
 
+export interface AlertConfigRow {
+  processKey: string
+  processName: string
+  target: string
+  alertBand: number
+  modelErrorBand: Record<string, number | null>
+}
+
+export function getAlertConfig() {
+  return http.get<never, ApiResponse<AlertConfigRow[]>>('/forecast/alert-config')
+}
+
 export function getTrainStatus() {
   return http.get<never, ApiResponse<TrainStatusRow[]>>('/forecast/train-status')
 }

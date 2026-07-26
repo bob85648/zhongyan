@@ -31,4 +31,6 @@ public interface ForecastService {
     JsonNode trainStatus();
 
     JsonNode train(String processKey);
+
+    JsonNode alertConfig();
 }

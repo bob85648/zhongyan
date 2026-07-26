@@ -8,19 +8,23 @@
  * 1. 加载可展示的预测序列筛选项并联动查询数据点。
  * 2. 绘制实际 vs 预测对比曲线与偏差曲线。
  * 3. 展示序列级误差统计（MAE / 最大偏差）。
- * 4. 提供预测结果 CSV 上传导入入口。
+ * 4. 预测偏差预警：预测轨迹越出工艺容差带的时段图上标红并列出明细，
+ *    |预测-实际| 超失准带的时刻以橙色散点提示模型输出不可信。
+ * 5. 提供预测结果 CSV 上传导入入口。
  * 开发者：czd
  */
 import * as echarts from 'echarts'
 import { ElMessage } from 'element-plus'
 import { computed, nextTick, onBeforeUnmount, onMounted, ref } from 'vue'
 import {
+  getAlertConfig,
   getForecastOptions,
   getForecastPoints,
   getTrainStatus,
   importForecastCsv,
   trainProcess,
   uploadRawExcel,
+  type AlertConfigRow,
   type ForecastOption,
   type ForecastPoint,
   type TrainStatusRow,
@@ -34,6 +38,7 @@ const importing = ref(false)
 const rawImporting = ref(false)
 const trainStatus = ref<TrainStatusRow[]>([])
 const trainingKey = ref('')
+const alertConfigs = ref<AlertConfigRow[]>([])
 
 const chartRef = ref<HTMLDivElement>()
 let chart: echarts.ECharts | null = null
@@ -54,6 +59,97 @@ const errorStats = computed(() => {
     mae: mae.toFixed(4),
     maxError: Math.max(...absErrors).toFixed(4),
   }
+})
+
+interface AlertEpisode {
+  startLabel: string
+  endLabel: string
+  durationSeconds: number
+  maxDeviation: number
+  direction: string
+}
+
+const ALERT_MIN_POINTS = 3 // 越限需持续≥3个点（约30秒）才记为一段预警，抑制单点抖动
+const ALERT_BRIDGE_GAP = 1 // 段内允许≤1个点短暂回落，视为同一段
+
+const alertAnalysis = computed(() => {
+  const option = selectedOption.value
+  if (!option || !points.value.length) {
+    return null
+  }
+  const cfg = alertConfigs.value.find((c) => c.processKey === option.processKey)
+  if (!cfg) {
+    return null
+  }
+  const actuals = points.value
+    .map((p) => p.actualValue)
+    .filter((v): v is number => v !== null)
+    .sort((a, b) => a - b)
+  if (!actuals.length) {
+    return null
+  }
+  const mid = Math.floor(actuals.length / 2)
+  const baseline = actuals.length % 2 ? actuals[mid] : (actuals[mid - 1] + actuals[mid]) / 2
+  const band = cfg.alertBand
+  const modelErrorBand = cfg.modelErrorBand[String(option.horizonSeconds)] ?? null
+
+  // 越限段合并：预测值偏离稳态基准超容差带的连续时段
+  const flags = points.value.map((p) => Math.abs(p.predictedValue - baseline) > band)
+  const runs: Array<[number, number]> = []
+  let runStart = -1
+  let lastFlagged = -1
+  flags.forEach((flag, i) => {
+    if (flag) {
+      if (runStart === -1) {
+        runStart = i
+      }
+      lastFlagged = i
+    } else if (runStart !== -1 && i - lastFlagged > ALERT_BRIDGE_GAP) {
+      runs.push([runStart, lastFlagged])
+      runStart = -1
+    }
+  })
+  if (runStart !== -1) {
+    runs.push([runStart, lastFlagged])
+  }
+
+  const episodes: AlertEpisode[] = runs
+    .filter(([s, e]) => e - s + 1 >= ALERT_MIN_POINTS)
+    .map(([s, e]) => {
+      let maxDeviation = 0
+      for (let i = s; i <= e; i += 1) {
+        const dev = points.value[i].predictedValue - baseline
+        if (Math.abs(dev) > Math.abs(maxDeviation)) {
+          maxDeviation = dev
+        }
+      }
+      const startTime = points.value[s].forecastTime
+      const endTime = points.value[e].forecastTime
+      const durationSeconds =
+        Math.round(
+          (Date.parse(endTime.replace(' ', 'T')) - Date.parse(startTime.replace(' ', 'T'))) / 1000,
+        ) + 10
+      return {
+        startLabel: startTime.slice(11),
+        endLabel: endTime.slice(11),
+        durationSeconds,
+        maxDeviation,
+        direction: maxDeviation > 0 ? '偏高' : '偏低',
+      }
+    })
+
+  const modelErrorIdx =
+    modelErrorBand === null
+      ? []
+      : points.value
+          .map((p, i) =>
+            p.actualValue !== null && Math.abs(p.predictedValue - p.actualValue) > modelErrorBand
+              ? i
+              : -1,
+          )
+          .filter((i) => i >= 0)
+
+  return { baseline, band, modelErrorBand, episodes, modelErrorIdx }
 })
 
 async function loadOptions() {
@@ -101,6 +197,17 @@ async function loadTrainStatus() {
   }
 }
 
+async function loadAlertConfig() {
+  try {
+    const response = await getAlertConfig()
+    alertConfigs.value = response.data
+    renderChart()
+  } catch (error) {
+    // Python 服务未启动时静默降级，预警功能隐藏
+    alertConfigs.value = []
+  }
+}
+
 async function handleTrain(row: TrainStatusRow) {
   trainingKey.value = row.processKey
   try {
@@ -128,6 +235,14 @@ async function handleRawImport(file: File) {
         `模型 MAE ${r.maeModel.toFixed(4)}，入库 ${r.importedPoints} 个预测点`,
     )
     await Promise.all([loadOptions(), loadTrainStatus()])
+    // 自动切换到刚导入的序列，预警标红立即可见
+    const imported = options.value.findIndex(
+      (o) => o.processName === r.processName && o.batchNo === r.batchNo,
+    )
+    if (imported >= 0 && imported !== selectedIndex.value) {
+      selectedIndex.value = imported
+      await loadPoints()
+    }
   } catch (error) {
     ElMessage.error('清洗预测失败，请确认文件为原始批次宽表且 Python 清洗服务已启动')
   } finally {
@@ -159,10 +274,72 @@ function renderChart() {
   chart ??= echarts.init(chartRef.value)
   const hasData = points.value.length > 0
   const horizon = selectedOption.value?.horizonSeconds ?? 0
+  const analysis = alertAnalysis.value
+
+  const predictedSeries: echarts.LineSeriesOption = {
+    name: `提前${horizon}秒预测`,
+    type: 'line',
+    showSymbol: false,
+    data: points.value.map((p) => p.predictedValue),
+    lineStyle: { width: 2, type: 'dashed' },
+  }
+  if (analysis) {
+    predictedSeries.markLine = {
+      silent: true,
+      symbol: 'none',
+      label: { position: 'insideEndTop' },
+      data: [
+        {
+          yAxis: analysis.baseline,
+          lineStyle: { color: '#8da5bf', type: 'dashed' },
+          label: { formatter: '稳态基准', color: '#8da5bf' },
+        },
+        {
+          yAxis: analysis.baseline + analysis.band,
+          lineStyle: { color: '#d1495b', type: 'dotted' },
+          label: { formatter: '预警上限', color: '#d1495b' },
+        },
+        {
+          yAxis: analysis.baseline - analysis.band,
+          lineStyle: { color: '#d1495b', type: 'dotted' },
+          label: { formatter: '预警下限', color: '#d1495b' },
+        },
+      ],
+    }
+    if (analysis.episodes.length) {
+      predictedSeries.markArea = {
+        silent: true,
+        itemStyle: { color: 'rgba(209, 73, 91, 0.14)' },
+        data: analysis.episodes.map((ep) => [{ xAxis: ep.startLabel }, { xAxis: ep.endLabel }]),
+      }
+    }
+  }
+
+  const series: echarts.SeriesOption[] = [
+    {
+      name: '实际值',
+      type: 'line',
+      showSymbol: false,
+      data: points.value.map((p) => p.actualValue),
+      lineStyle: { width: 2 },
+    },
+    predictedSeries,
+  ]
+  const legendData = ['实际值', `提前${horizon}秒预测`]
+  if (analysis && analysis.modelErrorIdx.length) {
+    series.push({
+      name: '失准点',
+      type: 'scatter',
+      symbolSize: 7,
+      itemStyle: { color: '#e8871e' },
+      data: analysis.modelErrorIdx.map((i) => [i, points.value[i].predictedValue]),
+    })
+    legendData.push('失准点')
+  }
 
   chart.setOption(
     {
-      color: ['#48566b', '#d1495b'],
+      color: ['#48566b', '#d1495b', '#e8871e'],
       tooltip: {
         trigger: 'axis',
         backgroundColor: 'rgba(255,255,255,0.96)',
@@ -171,7 +348,7 @@ function renderChart() {
       },
       legend: {
         top: 0,
-        data: ['实际值', `提前${horizon}秒预测`],
+        data: legendData,
         textStyle: { color: '#5f7c9d' },
       },
       grid: { left: 56, right: 20, top: 44, bottom: 42 },
@@ -203,22 +380,7 @@ function renderChart() {
               },
             },
           ],
-      series: [
-        {
-          name: '实际值',
-          type: 'line',
-          showSymbol: false,
-          data: points.value.map((p) => p.actualValue),
-          lineStyle: { width: 2 },
-        },
-        {
-          name: `提前${horizon}秒预测`,
-          type: 'line',
-          showSymbol: false,
-          data: points.value.map((p) => p.predictedValue),
-          lineStyle: { width: 2, type: 'dashed' },
-        },
-      ],
+      series,
     },
     { notMerge: true },
   )
@@ -227,6 +389,7 @@ function renderChart() {
 onMounted(() => {
   void loadOptions()
   void loadTrainStatus()
+  void loadAlertConfig()
 })
 
 onBeforeUnmount(() => {
@@ -284,6 +447,13 @@ onBeforeUnmount(() => {
           <el-tag effect="plain">评估点数 {{ errorStats.pointCount }}</el-tag>
           <el-tag effect="plain" type="success">MAE {{ errorStats.mae }}</el-tag>
           <el-tag effect="plain" type="warning">最大偏差 {{ errorStats.maxError }}</el-tag>
+          <el-tag
+            v-if="alertAnalysis"
+            :effect="alertAnalysis.episodes.length ? 'dark' : 'plain'"
+            :type="alertAnalysis.episodes.length ? 'danger' : 'success'"
+          >
+            {{ alertAnalysis.episodes.length ? `预警 ${alertAnalysis.episodes.length} 段` : '无预警' }}
+          </el-tag>
         </div>
       </div>
     </el-card>
@@ -293,6 +463,52 @@ onBeforeUnmount(() => {
         {{ selectedOption ? `${selectedOption.processName} · ${selectedOption.metricName}` : '实际 vs 预测对比' }}
       </template>
       <div ref="chartRef" class="chart-box"></div>
+    </el-card>
+
+    <el-card v-if="alertAnalysis" shadow="hover">
+      <template #header>
+        预测偏差预警（稳态基准 {{ alertAnalysis.baseline.toFixed(2) }}%，容差 ±{{ alertAnalysis.band.toFixed(2) }}%）
+      </template>
+      <el-alert
+        v-if="alertAnalysis.episodes.length"
+        type="error"
+        show-icon
+        :closable="false"
+        :title="`预测轨迹越出容差带 ${alertAnalysis.episodes.length} 段（图中红色区域），请关注对应时段工况`"
+      />
+      <el-alert v-else type="success" show-icon :closable="false" title="全程预测未越出容差带" />
+      <el-table
+        v-if="alertAnalysis.episodes.length"
+        :data="alertAnalysis.episodes"
+        stripe
+        size="small"
+        class="alert-table"
+      >
+        <el-table-column type="index" label="#" width="48" />
+        <el-table-column prop="startLabel" label="开始" width="110" />
+        <el-table-column prop="endLabel" label="结束" width="110" />
+        <el-table-column label="持续" width="90">
+          <template #default="{ row }">{{ row.durationSeconds }} 秒</template>
+        </el-table-column>
+        <el-table-column label="最大偏差" min-width="110">
+          <template #default="{ row }">
+            {{ row.maxDeviation > 0 ? '+' : '' }}{{ row.maxDeviation.toFixed(3) }}%
+          </template>
+        </el-table-column>
+        <el-table-column label="方向" min-width="80">
+          <template #default="{ row }">
+            <el-tag :type="row.direction === '偏高' ? 'danger' : 'warning'" size="small">
+              {{ row.direction }}
+            </el-tag>
+          </template>
+        </el-table-column>
+      </el-table>
+      <p class="alert-note">
+        规则：|预测值 − 稳态基准（批次实际值中位数）| 超出容差带且持续≥30秒记为一段预警；
+        橙色散点为失准点（|预测−实际| 超过模型交叉验证误差 4
+        倍{{ alertAnalysis.modelErrorBand !== null ? `，当前失准带 ±${alertAnalysis.modelErrorBand}%` : '' }}，提示该时段模型输出不可信）。
+        各工序容差带随预警阈值配置下发，可按工艺标准调整。
+      </p>
     </el-card>
 
     <el-card v-if="trainStatus.length" shadow="hover">
@@ -387,6 +603,17 @@ onBeforeUnmount(() => {
 
 .chart-box {
   height: 380px;
+}
+
+.alert-table {
+  margin-top: 12px;
+}
+
+.alert-note {
+  margin: 12px 0 0;
+  font-size: 12px;
+  line-height: 1.7;
+  color: var(--text-secondary);
 }
 
 @media (max-width: 900px) {

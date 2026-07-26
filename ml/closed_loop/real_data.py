@@ -32,6 +32,9 @@ class ProcessSpec:
     target: str
     # 物理合理范围（含水率 %），超出即视为异常剔除
     target_range: tuple[float, float]
+    # 预警容差（±%，相对批次稳态基准）：预测轨迹越出该带即触发页面预警标红。
+    # 当前为经验缺省值，正式使用时应对齐各工序工艺标准的允差
+    alert_band: float = 0.5
 
 
 # 按目标测点列名识别工序段；目标范围参照工艺鱼骨图指标并留有裕量
@@ -42,6 +45,7 @@ PROCESS_SPECS: tuple[ProcessSpec, ...] = (
         name_en="Loosening",
         target="A松散回潮回潮机出口含水率",
         target_range=(10.0, 24.0),
+        alert_band=1.0,
     ),
     ProcessSpec(
         key="casing",
@@ -49,6 +53,7 @@ PROCESS_SPECS: tuple[ProcessSpec, ...] = (
         name_en="Casing",
         target="A叶片加料出口烟叶含水率",
         target_range=(14.0, 25.0),
+        alert_band=0.8,
     ),
     ProcessSpec(
         key="drying",
@@ -56,6 +61,7 @@ PROCESS_SPECS: tuple[ProcessSpec, ...] = (
         name_en="Drying",
         target="A叶丝干燥出口叶丝含水率",
         target_range=(8.0, 18.0),
+        alert_band=0.5,
     ),
     ProcessSpec(
         key="flavoring",
@@ -63,6 +69,7 @@ PROCESS_SPECS: tuple[ProcessSpec, ...] = (
         name_en="Flavoring",
         target="A叶丝加香加香后含水率",
         target_range=(8.0, 18.0),
+        alert_band=0.5,
     ),
 )
 

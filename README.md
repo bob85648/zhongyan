@@ -13,10 +13,34 @@
 
 ```text
 hubeizhongyan/
-├─ backend/
-├─ frontend/
+├─ backend/    Java 后端（8080，PostgreSQL）
+├─ frontend/   Vue 前端（5173）
+├─ ml/         Python 清洗预测训练服务（8001）
+├─ scripts/    一键启动/停止与数据库初始化脚本
 └─ README.md
 ```
+
+## 一键启动（推荐）
+
+系统由三个服务组成：Python 清洗预测服务(8001)、Java 后端(8080)、前端(5173)，
+外加 PostgreSQL 数据库。一条命令全部拉起（首次运行自动安装依赖、打包后端、
+初始化 hbzy 库表；已在运行的服务自动跳过）：
+
+Windows：
+
+```powershell
+powershell -ExecutionPolicy Bypass -File scripts\start-all.ps1
+```
+
+Linux / 服务器：
+
+```bash
+bash scripts/start_all.sh
+```
+
+停止：`scripts\stop-all.ps1` / `scripts/stop_all.sh`（不会停 PostgreSQL）。
+启动完成后访问 `http://localhost:5173`，预测分析页即可导入原始批次数据、
+触发模型训练并查看预测偏差预警。
 
 ## 后端启动
 

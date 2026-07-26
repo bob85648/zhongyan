@@ -10,6 +10,7 @@
 运行方式：python -m uvicorn ml.service:app --port 8001（仓库根目录）
 """
 
+import json
 import re
 import tempfile
 from pathlib import Path
@@ -131,6 +132,43 @@ async def clean_predict(file: UploadFile) -> dict:
     }
 
 
+# 失准带 = 模型交叉验证 MAE × 倍数（低于下限时取下限）：|预测-实际| 超出即视为
+# 模型输出不可信的失准点，随每次重新训练自动收紧或放宽
+MODEL_ERROR_MULTIPLIER = 4.0
+MODEL_ERROR_FLOOR = 0.2
+
+
+@app.get("/alert-config")
+def alert_config() -> list[dict]:
+    """各工序预警阈值：工艺容差带（配置于 PROCESS_SPECS）+ 按最新模型
+    交叉验证误差自校准的失准带，供前端预测页计算预警标红。"""
+    rows = []
+    for spec in PROCESS_SPECS:
+        model_error = {}
+        for horizon in (60, 300):
+            metas = (
+                sorted(MODELS_DIR.glob(f"{spec.key}_{horizon}s_v*.json"))
+                if MODELS_DIR.exists()
+                else []
+            )
+            if metas:
+                meta = json.loads(metas[-1].read_text(encoding="utf-8"))
+                cv_mae = float(meta.get("cv_mae_best") or 0.0)
+                model_error[str(horizon)] = round(
+                    max(MODEL_ERROR_FLOOR, MODEL_ERROR_MULTIPLIER * cv_mae), 3
+                )
+            else:
+                model_error[str(horizon)] = None
+        rows.append({
+            "processKey": spec.key,
+            "processName": spec.name,
+            "target": spec.target,
+            "alertBand": spec.alert_band,
+            "modelErrorBand": model_error,
+        })
+    return rows
+
+
 class TrainRequest(BaseModel):
     processKey: str
 
@@ -138,8 +176,6 @@ class TrainRequest(BaseModel):
 @app.get("/train-status")
 def train_status() -> list[dict]:
     """各工序的归档批次数与最新模型信息，供前端训练管理卡片展示。"""
-    import json
-
     rows = []
     for spec in PROCESS_SPECS:
         archive = ARCHIVE_DIR / spec.key

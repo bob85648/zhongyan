@@ -202,6 +202,17 @@ public class ForecastServiceImpl implements ForecastService {
     }
 
     @Override
+    public JsonNode alertConfig() {
+        try {
+            String response = restTemplate.getForObject(
+                mlServiceBaseUrl + "/alert-config", String.class);
+            return objectMapper.readTree(response);
+        } catch (RestClientException | IOException exc) {
+            throw new BusinessException("预警阈值配置查询失败，请确认 Python 服务已启动: " + exc.getMessage());
+        }
+    }
+
+    @Override
     public JsonNode train(String processKey) {
         try {
             HttpHeaders headers = new HttpHeaders();
