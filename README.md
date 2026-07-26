@@ -59,7 +59,6 @@ java -jar target/historical-analysis-backend-0.0.1-SNAPSHOT.jar
 - `GET http://localhost:8080/api/health`
 - `GET http://localhost:8080/api/system/info`
 - `GET http://localhost:8080/api/demo/overview`
-- `GET http://localhost:8080/h2-console`
 
 ## 前端启动
 
@@ -78,8 +77,8 @@ npm run dev
 1. 后端基础工程结构与配置。
 2. 统一响应体与全局异常处理。
 3. 基础健康检查与系统信息示例接口。
-4. 内置 H2 演示数据库与最小表结构。
-5. 启动时自动生成工序、变量、批次、时序点和统计结果测试数据。
-6. 前端基础布局、路由、状态管理与 API 封装。
-7. 首页演示分析页，可直接查看单批次趋势、多批次对比和批次统计表。
-8. 导入任务页，可上传演示文件并自动生成新的模拟批次数据。
+4. PostgreSQL 正式库表结构（唯一 schema 来源：`backend/src/main/resources/sql/postgresql/hbzy_schema.sql`）。
+5. 前端基础布局、路由、状态管理与 API 封装。
+6. 首页分析页，可查看单批次趋势、多批次对比和批次统计表。
+7. 导入任务页，上传原始宽表 Excel 直接写入正式分析表。
+8. 预测分析页：原始批次导入自动清洗预测、模型训练、偏差预警与工序间传递链。

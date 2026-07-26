@@ -116,7 +116,7 @@ public class DemoDataServiceImpl implements DemoDataService {
                 (rs, rowNum) -> VariableOptionResponse.builder()
                     .id(rs.getString("metric_code"))
                     .variableName(rs.getString("metric_name"))
-                    .unit(definition.processName())
+                    .unit("")  // 正式库暂无单位字段，留空由前端按需展示，不再冒用工序名
                     .build(),
                 processId,
                 batchId
@@ -132,7 +132,7 @@ public class DemoDataServiceImpl implements DemoDataService {
             (rs, rowNum) -> VariableOptionResponse.builder()
                 .id(rs.getString("metric_code"))
                 .variableName(rs.getString("metric_name"))
-                .unit(definition.processName())
+                .unit("")  // 正式库暂无单位字段，留空由前端按需展示，不再冒用工序名
                 .build(),
             processId
         );
@@ -187,7 +187,7 @@ public class DemoDataServiceImpl implements DemoDataService {
             WHERE s.batch_no = ? AND s.process_id = ?
             GROUP BY s.batch_no
             """.formatted(QUALITY_LEVEL_CASE);
-        BatchDetailResponse response = jdbcTemplate.queryForObject(
+        BatchDetailResponse response = jdbcTemplate.query(
             sql,
             (rs, rowNum) -> BatchDetailResponse.builder()
                 .batchId(rs.getString("batch_no"))
@@ -204,7 +204,7 @@ public class DemoDataServiceImpl implements DemoDataService {
                 .build(),
             batchId,
             processId
-        );
+        ).stream().findFirst().orElse(null);
         if (response == null) {
             throw new BusinessException("未找到对应批次明细");
         }

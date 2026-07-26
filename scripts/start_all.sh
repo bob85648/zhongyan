@@ -63,16 +63,17 @@ if ! db -d postgres -tAc "SELECT 1 FROM pg_database WHERE datname='$DB_NAME'" | 
   say "创建数据库 $DB_NAME..."
   db -d postgres -c "CREATE DATABASE $DB_NAME" >/dev/null || fail "建库失败"
 fi
-# 建表仅在核心表缺失时执行，绝不触碰已有数据
-if ! db -d "$DB_NAME" -c 'SELECT 1 FROM ads_metric_forecast LIMIT 1' >/dev/null 2>&1; then
-  say "初始化演示流程库表 (schema.sql)..."
-  db -d "$DB_NAME" -q -f backend/src/main/resources/schema.sql >/dev/null \
-    || fail "schema.sql 执行失败"
-fi
-if ! db -d "$DB_NAME" -c 'SELECT 1 FROM dim_process_metric LIMIT 1' >/dev/null 2>&1; then
-  say "初始化正式业务库表 (hbzy_schema.sql)..."
+# 建表：hbzy_schema.sql 是唯一的库表来源（含预测表），且为 DROP 重建脚本——
+# 仅在核心表全部缺失（全新库）时执行；部分缺失说明库处于人工改动过的中间态，
+# 提示人工处理，绝不自动重建以免清掉已有数据
+has_dim=$(db -d "$DB_NAME" -c 'SELECT 1 FROM dim_process_metric LIMIT 1' >/dev/null 2>&1 && echo 1 || echo 0)
+has_forecast=$(db -d "$DB_NAME" -c 'SELECT 1 FROM ads_metric_forecast LIMIT 1' >/dev/null 2>&1 && echo 1 || echo 0)
+if [ "$has_dim" = 0 ] && [ "$has_forecast" = 0 ]; then
+  say "初始化库表 (hbzy_schema.sql)..."
   db -d "$DB_NAME" -q -f backend/src/main/resources/sql/postgresql/hbzy_schema.sql >/dev/null \
     || fail "hbzy_schema.sql 执行失败"
+elif [ "$has_dim" = 0 ] || [ "$has_forecast" = 0 ]; then
+  say "警告：库表不完整（部分核心表缺失）。请人工核对后执行 hbzy_schema.sql（注意其为 DROP 重建脚本）"
 fi
 
 # ---------- 2. Python 清洗预测服务 (8001) ----------

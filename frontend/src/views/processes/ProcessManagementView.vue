@@ -68,9 +68,12 @@ async function loadProcessList() {
   loading.value = true
   try {
     const response = await getProcessManagementList()
-    processList.value = response.data
+    processList.value = response.data ?? []
   } catch (error) {
-    ElMessage.error('工序管理数据加载失败，请检查后端服务和 PostgreSQL 正式库连接状态')
+    processList.value = []
+    ElMessage.error(
+      error instanceof Error ? error.message : '工序管理数据加载失败，请检查后端服务和 PostgreSQL 正式库连接状态',
+    )
   } finally {
     loading.value = false
   }
@@ -149,7 +152,7 @@ onMounted(() => {
           <el-option label="降序" value="desc" />
         </el-select>
         <div class="toolbar-buttons">
-          <el-button type="primary">查询结果已实时筛选</el-button>
+          <el-tag type="info" effect="plain">结果随输入实时筛选</el-tag>
           <el-button @click="resetFilters">重置</el-button>
         </div>
       </div>

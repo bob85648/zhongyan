@@ -273,6 +273,13 @@ onBeforeUnmount(() => {
 
 <template>
   <div class="governance-page">
+    <el-alert
+      type="warning"
+      show-icon
+      :closable="false"
+      title="本页为静态示例数据（DEMO），尚未接入正式库"
+      description="页面中的资产数量、治理评分、问题分布、任务与规则命中均为演示占位内容，工序名称与真实系统无对应关系，请勿据此做任何业务判断。"
+    />
     <section class="page-banner">
       <div class="banner-copy">
         <span class="banner-tag">DATA GOVERNANCE</span>

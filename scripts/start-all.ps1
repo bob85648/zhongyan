@@ -71,16 +71,18 @@ if ($dbExists -notmatch "1") {
     Say "Creating database $Database..."
     Invoke-Psql "postgres" @("-c", "CREATE DATABASE $Database") | Out-Null
 }
-# Create tables only when the core tables are missing; never touch existing data.
-Invoke-Psql $Database @("-c", "SELECT 1 FROM ads_metric_forecast LIMIT 1") 2>$null | Out-Null
-if ($LASTEXITCODE -ne 0) {
-    Say "Initializing demo-flow tables (schema.sql)..."
-    Invoke-Psql $Database @("-q", "-f", (Join-Path $Root "backend\src\main\resources\schema.sql")) | Out-Null
-}
+# hbzy_schema.sql is the single schema source (forecast table included) and it
+# DROP-recreates tables: run it only on a completely fresh database. A partially
+# initialized database needs manual review instead of a destructive auto-rebuild.
 Invoke-Psql $Database @("-c", "SELECT 1 FROM dim_process_metric LIMIT 1") 2>$null | Out-Null
-if ($LASTEXITCODE -ne 0) {
-    Say "Initializing business tables (hbzy_schema.sql)..."
+$hasDim = ($LASTEXITCODE -eq 0)
+Invoke-Psql $Database @("-c", "SELECT 1 FROM ads_metric_forecast LIMIT 1") 2>$null | Out-Null
+$hasForecast = ($LASTEXITCODE -eq 0)
+if (-not $hasDim -and -not $hasForecast) {
+    Say "Initializing tables (hbzy_schema.sql)..."
     Invoke-Psql $Database @("-q", "-f", (Join-Path $Root "backend\src\main\resources\sql\postgresql\hbzy_schema.sql")) | Out-Null
+} elseif (-not $hasDim -or -not $hasForecast) {
+    Say "WARNING: schema is partially initialized. Review manually and run hbzy_schema.sql yourself (it DROP-recreates tables)."
 }
 
 # ---------- 2. Python clean-predict service (8001) ----------

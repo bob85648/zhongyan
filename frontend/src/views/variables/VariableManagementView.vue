@@ -148,17 +148,28 @@ async function handleExport() {
       sortField.value,
       sortOrder.value,
     )
+    // 后端异常时响应体是 JSON 而非 CSV，直接落盘会得到打不开的假文件
+    if (blob.type.includes('json')) {
+      let message = '数据类别主数据导出失败'
+      try {
+        message = JSON.parse(await blob.text()).message || message
+      } catch {
+        // 非标准错误体时保留默认提示
+      }
+      throw new Error(message)
+    }
     const downloadUrl = window.URL.createObjectURL(blob)
     const link = document.createElement('a')
     link.href = downloadUrl
-    link.download = 'variable-management.csv'
+    const stamp = new Date().toISOString().slice(0, 19).replace(/[-:T]/g, '')
+    link.download = `variable-management-${selectedProcessId.value}-${stamp}.csv`
     document.body.appendChild(link)
     link.click()
     document.body.removeChild(link)
     window.URL.revokeObjectURL(downloadUrl)
     ElMessage.success('数据类别主数据导出成功')
   } catch (error) {
-    ElMessage.error('数据类别主数据导出失败，请稍后重试')
+    ElMessage.error(error instanceof Error ? error.message : '数据类别主数据导出失败，请稍后重试')
   } finally {
     exportLoading.value = false
   }

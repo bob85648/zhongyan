@@ -188,6 +188,15 @@ async function loadCharts(processId: number, variableId: string, batchId: string
   }
 }
 
+/** 比率字段（0~1）统一转百分比展示，数值字段固定 3 位小数，避免裸浮点刷屏 */
+function formatRatePercent(value: number | null | undefined) {
+  return value === null || value === undefined ? '--' : `${(value * 100).toFixed(2)}%`
+}
+
+function formatMetricNumber(value: number | null | undefined) {
+  return value === null || value === undefined ? '--' : Number(value).toFixed(3)
+}
+
 function renderTrendChart() {
   if (!trendChartRef.value) {
     return
@@ -472,12 +481,24 @@ onBeforeUnmount(() => {
       <el-table :data="batchStatistics" stripe>
         <el-table-column prop="batchCode" label="批次" min-width="160" />
         <el-table-column prop="variableName" label="指标" min-width="220" />
-        <el-table-column prop="meanValue" label="均值" />
-        <el-table-column prop="stdValue" label="标准差" />
-        <el-table-column prop="minValue" label="最小值" />
-        <el-table-column prop="maxValue" label="最大值" />
-        <el-table-column prop="missingRate" label="缺失率" />
-        <el-table-column prop="statOutlierRate" label="统计异常率" />
+        <el-table-column label="均值">
+          <template #default="{ row }">{{ formatMetricNumber(row.meanValue) }}</template>
+        </el-table-column>
+        <el-table-column label="标准差">
+          <template #default="{ row }">{{ formatMetricNumber(row.stdValue) }}</template>
+        </el-table-column>
+        <el-table-column label="最小值">
+          <template #default="{ row }">{{ formatMetricNumber(row.minValue) }}</template>
+        </el-table-column>
+        <el-table-column label="最大值">
+          <template #default="{ row }">{{ formatMetricNumber(row.maxValue) }}</template>
+        </el-table-column>
+        <el-table-column label="缺失率">
+          <template #default="{ row }">{{ formatRatePercent(row.missingRate) }}</template>
+        </el-table-column>
+        <el-table-column label="统计异常率">
+          <template #default="{ row }">{{ formatRatePercent(row.statOutlierRate) }}</template>
+        </el-table-column>
       </el-table>
     </el-card>
   </div>

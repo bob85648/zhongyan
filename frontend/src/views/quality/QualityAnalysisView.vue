@@ -10,7 +10,7 @@
  */
 import * as echarts from 'echarts'
 import { ElMessage } from 'element-plus'
-import { computed, nextTick, onMounted, ref, watch } from 'vue'
+import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import {
   getProcesses,
   getQualityAnalysis,
@@ -70,7 +70,7 @@ async function loadPage() {
 async function loadVariablesAndAnalysis(processId: number) {
   // 切换工序后先刷新指标列表，再默认加载第一项指标的正式库统计结果。
   const variableResponse = await getVariables(processId)
-  variables.value = variableResponse.data
+  variables.value = variableResponse.data ?? []
   selectedVariableId.value = variables.value[0]?.id
   if (selectedVariableId.value) {
     await loadQualityAnalysis(processId, selectedVariableId.value)
@@ -83,8 +83,14 @@ async function loadVariablesAndAnalysis(processId: number) {
 
 async function loadQualityAnalysis(processId: number, variableId: string) {
   // 质量分析接口一次性返回摘要、分层和批次明细，前端只做展示与轻量格式化。
-  const response = await getQualityAnalysis(processId, variableId)
-  qualityAnalysis.value = response.data
+  // 失败时清空展示并提示真实原因，避免页面停留在上一次的旧数据上。
+  try {
+    const response = await getQualityAnalysis(processId, variableId)
+    qualityAnalysis.value = response.data
+  } catch (error) {
+    qualityAnalysis.value = null
+    ElMessage.warning(error instanceof Error ? error.message : '质量分析数据加载失败')
+  }
   await nextTick()
   renderCharts()
 }
@@ -195,7 +201,8 @@ function renderBatchChart() {
       type: 'value',
       axisLabel: {
         color: '#6b85a3',
-        formatter: (value: number) => `${Math.round(value * 100)}%`,
+        // 缺失率/异常率普遍在 0~2% 区间，四舍五入到整数会让所有刻度都变成 0%
+        formatter: (value: number) => `${(value * 100).toFixed(1)}%`,
       },
       splitLine: { lineStyle: { color: '#eaf1f8' } },
     },
@@ -246,7 +253,14 @@ function formatLevelMetrics(row: QualityLevelStatistic) {
 
 watch(selectedProcessId, async (processId, oldProcessId) => {
   if (!processId || oldProcessId === undefined || processId === oldProcessId) return
-  await loadVariablesAndAnalysis(processId)
+  try {
+    await loadVariablesAndAnalysis(processId)
+  } catch (error) {
+    qualityAnalysis.value = null
+    ElMessage.warning(error instanceof Error ? error.message : '切换工序后数据加载失败')
+    await nextTick()
+    renderCharts()
+  }
 })
 
 watch(selectedVariableId, async (variableId, oldVariableId) => {
@@ -257,6 +271,13 @@ watch(selectedVariableId, async (variableId, oldVariableId) => {
 
 onMounted(() => {
   void loadPage()
+})
+
+onBeforeUnmount(() => {
+  levelChart?.dispose()
+  levelChart = null
+  batchChart?.dispose()
+  batchChart = null
 })
 </script>
 
@@ -272,7 +293,7 @@ onMounted(() => {
           <el-option
             v-for="item in variables"
             :key="item.id"
-            :label="`${item.variableName} (${item.unit})`"
+            :label="item.unit ? `${item.variableName} (${item.unit})` : item.variableName"
             :value="item.id"
           />
         </el-select>
@@ -339,9 +360,8 @@ onMounted(() => {
         <el-table-column label="统计异常率">
           <template #default="{ row }">{{ formatPercent(row.statOutlierRate) }}</template>
         </el-table-column>
-        <el-table-column label="物理异常率">
-          <template #default="{ row }">{{ formatPercent(row.physicalOutlierRate) }}</template>
-        </el-table-column>
+        <!-- 物理异常率列暂不展示：正式库尚无物理上下限字段，后端恒返回 0，
+             展示会让用户误以为做了物理范围校验 -->
       </el-table>
     </el-card>
   </div>

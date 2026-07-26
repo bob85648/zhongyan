@@ -168,7 +168,7 @@ public class VariableManagementServiceImpl implements VariableManagementService 
     public VariableDetailResponse getVariableDetail(Long requestedProcessId, String metricCode) {
         BusinessProcessDefinition definition = businessProcessRegistry.getById(requestedProcessId);
         assertMetricCode(requestedProcessId, metricCode);
-        VariableDetailResponse response = jdbcTemplate.queryForObject(
+        VariableDetailResponse response = jdbcTemplate.query(
             """
             SELECT m.metric_code,
                    m.metric_name,
@@ -211,7 +211,7 @@ public class VariableManagementServiceImpl implements VariableManagementService 
                 .build(),
             requestedProcessId,
             metricCode
-        );
+        ).stream().findFirst().orElse(null);
         if (response == null) {
             throw new BusinessException("未找到对应数据类别详情");
         }

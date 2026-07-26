@@ -72,9 +72,9 @@ public class ExcelImportParser {
                 dataRowCount++;
                 LocalDateTime processTime = parseProcessTime(row.getCell(0), rowIndex + 1);
                 for (MetricColumnGroup metricGroup : metricGroups) {
-                    String rawValue = getCellText(row.getCell(metricGroup.valueColumnIndex()));
-                    String validityLabel = getCellText(row.getCell(metricGroup.validityColumnIndex()));
-                    String batchNo = getCellText(row.getCell(metricGroup.batchColumnIndex()));
+                    String rawValue = getCellText(cellAt(row, metricGroup.valueColumnIndex()));
+                    String validityLabel = getCellText(cellAt(row, metricGroup.validityColumnIndex()));
+                    String batchNo = getCellText(cellAt(row, metricGroup.batchColumnIndex()));
                     if (rawValue.isBlank() && validityLabel.isBlank() && batchNo.isBlank()) {
                         continue;
                     }
@@ -157,6 +157,14 @@ public class ExcelImportParser {
             }
         }
         return true;
+    }
+
+    /**
+     * 测点的"-有效性/-批次"配套列允许缺失（columnIndex 为 null），返回 null 交由
+     * getCellText 统一按空串处理，避免直接拆箱造成 NPE。
+     */
+    private Cell cellAt(Row row, Integer columnIndex) {
+        return columnIndex == null ? null : row.getCell(columnIndex);
     }
 
     private String getCellText(Cell cell) {

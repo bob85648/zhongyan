@@ -165,11 +165,10 @@ function renderTrendChart() {
   trendChart ??= echarts.init(trendChartRef.value)
   const hasData = trendPoints.value.length > 0
   const markPoints = trendPoints.value
-    .map((item, index) => ({ item, index }))
-    .filter(({ item }) => item.statOutlier || item.physicalOutlier)
-    .map(({ item, index }) => ({
-      coord: [item.collectTime, item.rawValue ?? item.cleanValue ?? 0],
-      value: index + 1,
+    .filter((item) => item.statOutlier || item.physicalOutlier)
+    .map((item) => ({
+      coord: [item.collectTime, item.rawValue ?? 0],
+      value: item.rawValue ?? '--',
       itemStyle: { color: '#f08a8a' },
     }))
 
@@ -214,6 +213,8 @@ function renderTrendChart() {
           },
         ],
     series: [
+      // 清洗流程尚未落地，正式库中不存在独立的"清洗值"，此前与原始值完全相同的
+      // 第二条曲线会误导用户以为系统做过数据清洗，予以移除
       {
         name: '原始值',
         type: 'line',
@@ -221,23 +222,15 @@ function renderTrendChart() {
         symbolSize: 6,
         lineStyle: { width: 3 },
         data: trendPoints.value.map((item) => item.rawValue),
-        markPoint: {
-          symbolSize: 34,
-          data: markPoints,
-        },
-      },
-      {
-        name: '清洗值',
-        type: 'line',
-        smooth: true,
-        symbolSize: 5,
-        lineStyle: { width: 3 },
-        data: trendPoints.value.map((item) => item.cleanValue),
         areaStyle: {
           color: new echarts.graphic.LinearGradient(0, 0, 0, 1, [
             { offset: 0, color: 'rgba(142, 197, 255, 0.28)' },
             { offset: 1, color: 'rgba(142, 197, 255, 0.04)' },
           ]),
+        },
+        markPoint: {
+          symbolSize: 34,
+          data: markPoints,
         },
       },
     ],
@@ -340,15 +333,15 @@ onBeforeUnmount(() => {
         <strong>{{ batchDetail?.qualityLevel ?? '--' }}</strong>
       </div>
       <div class="summary-card">
-        <span>数据点总数</span>
+        <span>数据点总数（全批次）</span>
         <strong>{{ batchDetail?.dataPointCount ?? 0 }}</strong>
       </div>
       <div class="summary-card">
-        <span>异常点数量</span>
-        <strong>{{ (batchDetail?.statOutlierCount ?? 0) + (batchDetail?.physicalOutlierCount ?? 0) }}</strong>
+        <span>统计异常点（全批次）</span>
+        <strong>{{ batchDetail?.statOutlierCount ?? 0 }}</strong>
       </div>
       <div class="summary-card">
-        <span>缺失点数量</span>
+        <span>缺失点数量（全批次）</span>
         <strong>{{ batchDetail?.missingCount ?? 0 }}</strong>
       </div>
     </section>
@@ -381,7 +374,6 @@ onBeforeUnmount(() => {
       <el-table :data="anomalyRows" stripe empty-text="当前筛选条件下暂无异常记录">
         <el-table-column prop="collectTime" label="采集时间" min-width="160" />
         <el-table-column prop="rawValue" label="原始值" min-width="120" />
-        <el-table-column prop="cleanValue" label="清洗值" min-width="120" />
         <el-table-column label="异常类型" min-width="180">
           <template #default="{ row }">
             <el-tag type="info" effect="light" class="light-tag">{{ formatAnomalyType(row) }}</el-tag>
