@@ -14,6 +14,7 @@ import com.hubeizhongyan.common.domain.ApiResponse;
 import com.hubeizhongyan.module.forecast.dto.ForecastImportResponse;
 import com.hubeizhongyan.module.forecast.dto.ForecastOptionResponse;
 import com.hubeizhongyan.module.forecast.dto.ForecastPointResponse;
+import com.hubeizhongyan.module.forecast.dto.RawImportResponse;
 import com.hubeizhongyan.module.forecast.service.ForecastService;
 import java.util.List;
 import lombok.RequiredArgsConstructor;
@@ -43,6 +44,11 @@ public class ForecastController {
         @RequestParam int horizonSeconds) {
         return ApiResponse.success(
             forecastService.listPoints(processKey, batchNo, horizonSeconds));
+    }
+
+    @PostMapping("/upload-raw")
+    public ApiResponse<RawImportResponse> uploadRaw(@RequestParam("file") MultipartFile file) {
+        return ApiResponse.success("清洗预测完成", forecastService.importRawExcel(file));
     }
 
     @PostMapping("/import")

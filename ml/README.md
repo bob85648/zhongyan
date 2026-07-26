@@ -89,6 +89,22 @@ python -m ml.run_real <数据目录>
 生产部署时可将第 2 步替换为 Python 定时任务直写 PostgreSQL 的
 `ads_metric_forecast` 表，接口与页面无需改动。
 
+## 一键导入（推荐）：前端直接上传原始批次 Excel
+
+启动清洗预测微服务后，前端"预测分析"页的"导入原始批次数据（自动清洗+预测）"
+按钮即可完成全流程——上传原始宽表 Excel，后端自动转发 Python 服务清洗建模，
+预测结果直接入库并刷新页面：
+
+```bash
+pip install fastapi uvicorn python-multipart
+# 仓库根目录启动，默认端口 8001（后端通过 app.ml-service.base-url 定位）
+python -m uvicorn ml.service:app --port 8001
+```
+
+链路：前端上传 → Java `POST /api/forecast/upload-raw` → Python
+`POST /clean-predict`（清洗统计 + 批次内建模 + 60 秒时域预测）→ Java 入库
+`ads_metric_forecast`（同序列覆盖，模型版本 auto-clean-v1）→ 页面展示。
+
 ## 后续路线（对应方案 2027.4"时序建模技术方案"）
 
 1. 批次内时序特征深化：滑窗统计、变化率、工序段耦合特征。

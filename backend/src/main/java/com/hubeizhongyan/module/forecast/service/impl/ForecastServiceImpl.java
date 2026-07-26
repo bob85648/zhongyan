@@ -11,10 +11,13 @@
  */
 package com.hubeizhongyan.module.forecast.service.impl;
 
+import com.fasterxml.jackson.databind.JsonNode;
+import com.fasterxml.jackson.databind.ObjectMapper;
 import com.hubeizhongyan.common.exception.BusinessException;
 import com.hubeizhongyan.module.forecast.dto.ForecastImportResponse;
 import com.hubeizhongyan.module.forecast.dto.ForecastOptionResponse;
 import com.hubeizhongyan.module.forecast.dto.ForecastPointResponse;
+import com.hubeizhongyan.module.forecast.dto.RawImportResponse;
 import com.hubeizhongyan.module.forecast.service.ForecastService;
 import java.io.BufferedReader;
 import java.io.IOException;
@@ -30,7 +33,16 @@ import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Set;
 import lombok.RequiredArgsConstructor;
+import org.springframework.beans.factory.annotation.Value;
+import org.springframework.core.io.ByteArrayResource;
+import org.springframework.http.HttpEntity;
+import org.springframework.http.HttpHeaders;
+import org.springframework.http.MediaType;
 import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.util.LinkedMultiValueMap;
+import org.springframework.util.MultiValueMap;
+import org.springframework.web.client.RestClientException;
+import org.springframework.web.client.RestTemplate;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.multipart.MultipartFile;
@@ -47,6 +59,11 @@ public class ForecastServiceImpl implements ForecastService {
         "algo", "model_version");
 
     private final JdbcTemplate jdbcTemplate;
+    private final ObjectMapper objectMapper = new ObjectMapper();
+    private final RestTemplate restTemplate = new RestTemplate();
+
+    @Value("${app.ml-service.base-url:http://localhost:8001}")
+    private String mlServiceBaseUrl;
 
     @Override
     public List<ForecastOptionResponse> listOptions() {
@@ -110,10 +127,99 @@ public class ForecastServiceImpl implements ForecastService {
             }
         }
 
+        insertRows(rows);
+
+        return ForecastImportResponse.builder()
+            .importedRows(rows.size())
+            .replacedRows(replaced)
+            .build();
+    }
+
+    @Override
+    @Transactional
+    public RawImportResponse importRawExcel(MultipartFile file) {
+        JsonNode result = callMlService(file);
+        JsonNode cleaning = result.path("cleaning");
+        JsonNode metrics = result.path("metrics");
+        JsonNode forecast = result.path("forecast");
+
+        String processKey = result.path("processKey").asText();
+        String batchNo = result.path("batchNo").asText();
+        String modelVersion = result.path("modelVersion").asText();
+
+        List<Object[]> rows = new ArrayList<>();
+        for (JsonNode point : forecast) {
+            rows.add(new Object[] {
+                processKey,
+                result.path("processName").asText(),
+                result.path("metricCode").asText(),
+                result.path("metricName").asText(),
+                batchNo,
+                Timestamp.valueOf(LocalDateTime.parse(
+                    point.path("forecastTime").asText(), TIME_FORMATTER)),
+                point.path("horizonSeconds").asInt(),
+                new BigDecimal(point.path("predictedValue").asText()),
+                point.hasNonNull("actualValue")
+                    ? new BigDecimal(point.path("actualValue").asText()) : null,
+                result.path("algo").asText(),
+                modelVersion,
+            });
+        }
+        if (rows.isEmpty()) {
+            throw new BusinessException("清洗预测服务未返回预测数据点");
+        }
+        int horizonSeconds = rows.isEmpty() ? 60 : (int) rows.get(0)[6];
+        jdbcTemplate.update(
+            "DELETE FROM ads_metric_forecast WHERE process_key = ? AND batch_no = ? "
+                + "AND horizon_seconds = ? AND model_version = ?",
+            processKey, batchNo, horizonSeconds, modelVersion);
+        insertRows(rows);
+
+        return RawImportResponse.builder()
+            .processName(result.path("processName").asText())
+            .batchNo(batchNo)
+            .totalRows(cleaning.path("totalRows").asInt())
+            .normalRows(cleaning.path("normalRows").asInt())
+            .headRows(cleaning.path("headRows").asInt())
+            .tailRows(cleaning.path("tailRows").asInt())
+            .outOfRangeRows(cleaning.path("outOfRangeRows").asInt())
+            .maePersistence(metrics.path("maePersistence").asDouble())
+            .maeModel(metrics.path("maeModel").asDouble())
+            .skill(metrics.path("skill").asDouble())
+            .importedPoints(rows.size())
+            .build();
+    }
+
+    /**
+     * 调用 Python 清洗预测服务。文件以 multipart 转发，服务同步返回清洗与预测结果。
+     */
+    private JsonNode callMlService(MultipartFile file) {
+        try {
+            HttpHeaders headers = new HttpHeaders();
+            headers.setContentType(MediaType.MULTIPART_FORM_DATA);
+            ByteArrayResource resource = new ByteArrayResource(file.getBytes()) {
+                @Override
+                public String getFilename() {
+                    return file.getOriginalFilename();
+                }
+            };
+            MultiValueMap<String, Object> body = new LinkedMultiValueMap<>();
+            body.add("file", resource);
+            String response = restTemplate.postForObject(
+                mlServiceBaseUrl + "/clean-predict",
+                new HttpEntity<>(body, headers), String.class);
+            return objectMapper.readTree(response);
+        } catch (RestClientException exc) {
+            throw new BusinessException("清洗预测服务调用失败，请确认 Python 服务已启动: " + exc.getMessage());
+        } catch (IOException exc) {
+            throw new BusinessException("清洗预测服务响应解析失败: " + exc.getMessage());
+        }
+    }
+
+    private void insertRows(List<Object[]> rows) {
         Long maxId = jdbcTemplate.queryForObject(
             "SELECT COALESCE(MAX(id), 0) FROM ads_metric_forecast", Long.class);
         long nextId = (maxId == null ? 0L : maxId) + 1;
-
         List<Object[]> inserts = new ArrayList<>(rows.size());
         for (Object[] row : rows) {
             Object[] insert = new Object[row.length + 1];
@@ -126,11 +232,6 @@ public class ForecastServiceImpl implements ForecastService {
                 + "metric_name, batch_no, forecast_time, horizon_seconds, predicted_value, "
                 + "actual_value, algo, model_version) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
             inserts);
-
-        return ForecastImportResponse.builder()
-            .importedRows(rows.size())
-            .replacedRows(replaced)
-            .build();
     }
 
     /**

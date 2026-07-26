@@ -18,6 +18,7 @@ import {
   getForecastOptions,
   getForecastPoints,
   importForecastCsv,
+  uploadRawExcel,
   type ForecastOption,
   type ForecastPoint,
 } from '@/api/forecast'
@@ -27,6 +28,7 @@ const selectedIndex = ref<number>()
 const points = ref<ForecastPoint[]>([])
 const loading = ref(false)
 const importing = ref(false)
+const rawImporting = ref(false)
 
 const chartRef = ref<HTMLDivElement>()
 let chart: echarts.ECharts | null = null
@@ -82,6 +84,25 @@ async function loadPoints() {
   } finally {
     loading.value = false
   }
+}
+
+async function handleRawImport(file: File) {
+  rawImporting.value = true
+  try {
+    const response = await uploadRawExcel(file)
+    const r = response.data
+    ElMessage.success(
+      `${r.processName} 批次 ${r.batchNo} 清洗预测完成：正常段 ${r.normalRows}/${r.totalRows} 行` +
+        `（料头 ${r.headRows}、料尾 ${r.tailRows}、超范围 ${r.outOfRangeRows}），` +
+        `模型 MAE ${r.maeModel.toFixed(4)}，入库 ${r.importedPoints} 个预测点`,
+    )
+    await loadOptions()
+  } catch (error) {
+    ElMessage.error('清洗预测失败，请确认文件为原始批次宽表且 Python 清洗服务已启动')
+  } finally {
+    rawImporting.value = false
+  }
+  return false
 }
 
 async function handleImport(file: File) {
@@ -195,10 +216,17 @@ onBeforeUnmount(() => {
       <div class="banner-actions">
         <el-upload
           :show-file-list="false"
+          :before-upload="handleRawImport"
+          accept=".xlsx,.xls"
+        >
+          <el-button type="primary" :loading="rawImporting">导入原始批次数据（自动清洗+预测）</el-button>
+        </el-upload>
+        <el-upload
+          :show-file-list="false"
           :before-upload="handleImport"
           accept=".csv"
         >
-          <el-button type="primary" :loading="importing">上传预测结果 CSV</el-button>
+          <el-button :loading="importing">上传预测结果 CSV</el-button>
         </el-upload>
       </div>
     </section>

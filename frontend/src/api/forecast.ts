@@ -55,3 +55,26 @@ export function importForecastCsv(file: File) {
     headers: { 'Content-Type': 'multipart/form-data' },
   })
 }
+
+export interface RawImportResult {
+  processName: string
+  batchNo: string
+  totalRows: number
+  normalRows: number
+  headRows: number
+  tailRows: number
+  outOfRangeRows: number
+  maePersistence: number
+  maeModel: number
+  skill: number
+  importedPoints: number
+}
+
+export function uploadRawExcel(file: File) {
+  const formData = new FormData()
+  formData.append('file', file)
+  return http.post<never, ApiResponse<RawImportResult>>('/forecast/upload-raw', formData, {
+    headers: { 'Content-Type': 'multipart/form-data' },
+    timeout: 300000,
+  })
+}

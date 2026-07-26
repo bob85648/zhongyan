@@ -45,3 +45,5 @@ app:
     process-id: 1
     process-code: PROC_DRY
     process-name: 叶丝干燥工序
+  ml-service:
+    base-url: ${HBZY_ML_SERVICE_URL:http://localhost:8001}
