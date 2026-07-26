@@ -11,8 +11,6 @@
 package com.hubeizhongyan.module.master.service.impl;
 
 import com.hubeizhongyan.common.exception.BusinessException;
-import com.hubeizhongyan.common.support.BusinessProcessRegistry;
-import com.hubeizhongyan.common.support.BusinessProcessRegistry.BusinessProcessDefinition;
 import com.hubeizhongyan.module.master.dto.ProcessDetailResponse;
 import com.hubeizhongyan.module.master.dto.ProcessSummaryResponse;
 import com.hubeizhongyan.module.master.service.ProcessManagementService;
@@ -30,18 +28,25 @@ public class ProcessManagementServiceImpl implements ProcessManagementService {
     private static final DateTimeFormatter FULL_TIME_FORMATTER = DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm:ss");
 
     private final JdbcTemplate jdbcTemplate;
-    private final BusinessProcessRegistry businessProcessRegistry;
 
     @Override
     public List<ProcessSummaryResponse> listProcesses() {
-        return businessProcessRegistry.listAll().stream()
-            .map(definition -> {
-                ProcessStatistics statistics = queryProcessStatistics(definition.id());
+        // 工序主数据与启停状态以 process_info 表为准，不再依赖内存常量表
+        return jdbcTemplate.query(
+                "SELECT id, process_code, process_name, enabled FROM process_info ORDER BY id",
+                (rs, rowNum) -> new ProcessRow(
+                    rs.getLong("id"),
+                    rs.getString("process_code"),
+                    rs.getString("process_name"),
+                    rs.getBoolean("enabled")))
+            .stream()
+            .map(row -> {
+                ProcessStatistics statistics = queryProcessStatistics(row.id());
                 return ProcessSummaryResponse.builder()
-                    .processId(definition.id())
-                    .processCode(definition.processCode())
-                    .processName(definition.processName())
-                    .status("ENABLED")
+                    .processId(row.id())
+                    .processCode(row.code())
+                    .processName(row.name())
+                    .status(row.enabled() ? "ENABLED" : "DISABLED")
                     .variableCount(statistics.variableCount())
                     .batchCount(statistics.batchCount())
                     .dataPointCount(statistics.dataPointCount())
@@ -51,9 +56,27 @@ public class ProcessManagementServiceImpl implements ProcessManagementService {
             .toList();
     }
 
+    private record ProcessRow(long id, String code, String name, boolean enabled) {
+    }
+
+    private record ProcessInfoRow(long id, String code, String name, String description, boolean enabled) {
+    }
+
     @Override
     public ProcessDetailResponse getProcessDetail(Long requestedProcessId) {
-        BusinessProcessDefinition definition = businessProcessRegistry.getById(requestedProcessId);
+        ProcessInfoRow definition = jdbcTemplate.query(
+                "SELECT id, process_code, process_name, description, enabled FROM process_info WHERE id = ?",
+                (rs, rowNum) -> new ProcessInfoRow(
+                    rs.getLong("id"),
+                    rs.getString("process_code"),
+                    rs.getString("process_name"),
+                    rs.getString("description"),
+                    rs.getBoolean("enabled")),
+                requestedProcessId)
+            .stream().findFirst().orElse(null);
+        if (definition == null) {
+            throw new BusinessException("未找到对应工序");
+        }
         ProcessStatistics statistics = queryProcessStatistics(requestedProcessId);
         Integer sourceFileCount = jdbcTemplate.queryForObject(
             "SELECT COUNT(DISTINCT source_file) FROM fact_process_metric_value WHERE process_id = ?",
@@ -62,9 +85,9 @@ public class ProcessManagementServiceImpl implements ProcessManagementService {
         );
         return ProcessDetailResponse.builder()
             .processId(definition.id())
-            .processCode(definition.processCode())
-            .processName(definition.processName())
-            .status("ENABLED")
+            .processCode(definition.code())
+            .processName(definition.name())
+            .status(definition.enabled() ? "ENABLED" : "DISABLED")
             .variableCount(statistics.variableCount())
             .batchCount(statistics.batchCount())
             .dataPointCount(statistics.dataPointCount())

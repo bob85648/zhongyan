@@ -32,7 +32,7 @@ const router = createRouter({
           component: HomeView,
           meta: {
             title: '分析概览',
-            description: '查看历史测试数据概览、批次趋势与多批次对比结果。',
+            description: '查看正式库数据概览、批次趋势与多批次对比结果。',
           },
         },
         {
@@ -68,7 +68,7 @@ const router = createRouter({
           component: ImportView,
           meta: {
             title: '导入任务',
-            description: '上传演示文件并生成新的批次、时序点和统计结果。',
+            description: '上传原始批次宽表 Excel，写入正式分析库并生成批次统计结果。',
           },
         },
         {
@@ -77,7 +77,7 @@ const router = createRouter({
           component: DataGovernanceView,
           meta: {
             title: '数据治理',
-            description: '查看数据资产、质量评分、规则命中和整改任务，快速掌握历史生产数据治理状态。',
+            description: '基于正式库实时盘点数据资产、完整性得分与导入任务健康度。',
           },
         },
         {

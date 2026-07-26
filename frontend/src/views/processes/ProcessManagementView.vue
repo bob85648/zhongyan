@@ -171,7 +171,9 @@ onMounted(() => {
         <el-table-column prop="processName" label="工序名称" min-width="220" />
         <el-table-column prop="status" label="状态" width="110">
           <template #default="{ row }">
-            <el-tag type="success" effect="plain">{{ row.status }}</el-tag>
+            <el-tag :type="row.status === 'ENABLED' ? 'success' : 'danger'" effect="plain">
+              {{ row.status === 'ENABLED' ? '启用' : '停用' }}
+            </el-tag>
           </template>
         </el-table-column>
         <el-table-column prop="variableCount" label="变量数量" width="110" />

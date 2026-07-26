@@ -76,7 +76,8 @@ public class DemoDataServiceImpl implements DemoDataService {
         Long variableCount = jdbcTemplate.queryForObject("SELECT COUNT(*) FROM dim_process_metric", Long.class);
         Long batchCount = jdbcTemplate.queryForObject("SELECT COUNT(*) FROM (SELECT DISTINCT process_id, batch_no FROM fact_process_metric_value) t", Long.class);
         Long dataPointCount = jdbcTemplate.queryForObject("SELECT COUNT(*) FROM fact_process_metric_value", Long.class);
-        List<String> processNames = businessProcessRegistry.listAll().stream().map(BusinessProcessDefinition::processName).toList();
+        List<String> processNames = jdbcTemplate.queryForList(
+            "SELECT process_name FROM process_info ORDER BY id", String.class);
         return DemoOverviewResponse.builder()
             .processCount((long) processNames.size())
             .variableCount(variableCount == null ? 0L : variableCount)
@@ -88,12 +89,13 @@ public class DemoDataServiceImpl implements DemoDataService {
 
     @Override
     public List<ProcessOptionResponse> listProcesses() {
-        return businessProcessRegistry.listAll().stream()
-            .map(definition -> ProcessOptionResponse.builder()
-                .id(definition.id())
-                .processName(definition.processName())
-                .build())
-            .toList();
+        // 工序主数据以 process_info 表为准（启动时由内置注册表播种，此后以库内为真）
+        return jdbcTemplate.query(
+            "SELECT id, process_name FROM process_info ORDER BY id",
+            (rs, rowNum) -> ProcessOptionResponse.builder()
+                .id(rs.getLong("id"))
+                .processName(rs.getString("process_name"))
+                .build());
     }
 
     @Override
