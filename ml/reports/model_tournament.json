@@ -1,0 +1,159 @@
+{
+  "trainedAt": "2026-07-26 15:34:38",
+  "config": {
+    "folds": 3,
+    "epochs": 6,
+    "lookback": 64,
+    "note": "深度组小轮数试炼；同折同卷对比，模型不入库"
+  },
+  "results": [
+    {
+      "processKey": "loosening",
+      "horizonSeconds": 60,
+      "folds": [
+        "07230-4-A-2501-023",
+        "07230-4-A-2505-008",
+        "07230-4-A-2509-022"
+      ],
+      "meanMae": {
+        "persistence": 0.2331,
+        "ridge": 0.238,
+        "hgbdt": 0.2351,
+        "dlinear": 0.226,
+        "gru": 0.2251,
+        "cnn_tcn": 0.2216,
+        "patchtst": 0.2225
+      },
+      "skillPct": {
+        "persistence": 0.0,
+        "ridge": -2.1,
+        "hgbdt": -0.9,
+        "dlinear": 3.0,
+        "gru": 3.4,
+        "cnn_tcn": 4.9,
+        "patchtst": 4.5
+      },
+      "ranking": [
+        "cnn_tcn",
+        "patchtst",
+        "gru",
+        "dlinear",
+        "persistence",
+        "hgbdt",
+        "ridge"
+      ],
+      "winner": "cnn_tcn"
+    },
+    {
+      "processKey": "casing",
+      "horizonSeconds": 60,
+      "folds": [
+        "07230-4-A-2501-023",
+        "07230-4-A-2504-020",
+        "07230-4-A-2508-011"
+      ],
+      "meanMae": {
+        "persistence": 0.0444,
+        "ridge": 0.043,
+        "hgbdt": 0.0408,
+        "dlinear": 0.0431,
+        "gru": 0.0371,
+        "cnn_tcn": 0.0377,
+        "patchtst": 0.0437
+      },
+      "skillPct": {
+        "persistence": 0.0,
+        "ridge": 3.2,
+        "hgbdt": 8.1,
+        "dlinear": 2.9,
+        "gru": 16.4,
+        "cnn_tcn": 15.1,
+        "patchtst": 1.6
+      },
+      "ranking": [
+        "gru",
+        "cnn_tcn",
+        "hgbdt",
+        "ridge",
+        "dlinear",
+        "patchtst",
+        "persistence"
+      ],
+      "winner": "gru"
+    },
+    {
+      "processKey": "drying",
+      "horizonSeconds": 60,
+      "folds": [
+        "07230-4-A-2501-023",
+        "07230-4-A-2505-008",
+        "07230-4-A-2509-022"
+      ],
+      "meanMae": {
+        "persistence": 0.0636,
+        "ridge": 0.0598,
+        "hgbdt": 0.06,
+        "dlinear": 0.0714,
+        "gru": 0.0602,
+        "cnn_tcn": 0.0639,
+        "patchtst": 0.0704
+      },
+      "skillPct": {
+        "persistence": 0.0,
+        "ridge": 6.0,
+        "hgbdt": 5.7,
+        "dlinear": -12.3,
+        "gru": 5.3,
+        "cnn_tcn": -0.5,
+        "patchtst": -10.7
+      },
+      "ranking": [
+        "ridge",
+        "hgbdt",
+        "gru",
+        "persistence",
+        "cnn_tcn",
+        "patchtst",
+        "dlinear"
+      ],
+      "winner": "ridge"
+    },
+    {
+      "processKey": "flavoring",
+      "horizonSeconds": 60,
+      "folds": [
+        "07230-4-A-2501-023",
+        "07230-4-A-2505-008",
+        "07230-4-A-2509-022"
+      ],
+      "meanMae": {
+        "persistence": 0.0201,
+        "ridge": 0.0179,
+        "hgbdt": 0.0185,
+        "dlinear": 0.0313,
+        "gru": 0.0185,
+        "cnn_tcn": 0.0218,
+        "patchtst": 0.036
+      },
+      "skillPct": {
+        "persistence": 0.0,
+        "ridge": 10.9,
+        "hgbdt": 8.0,
+        "dlinear": -55.7,
+        "gru": 8.0,
+        "cnn_tcn": -8.5,
+        "patchtst": -79.1
+      },
+      "ranking": [
+        "ridge",
+        "hgbdt",
+        "gru",
+        "persistence",
+        "cnn_tcn",
+        "dlinear",
+        "patchtst"
+      ],
+      "winner": "ridge"
+    }
+  ]
+}
