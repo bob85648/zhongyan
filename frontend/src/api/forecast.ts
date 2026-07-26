@@ -103,6 +103,8 @@ export interface TrainResult {
     cvMaeBest: number
     cvMaePersistence: number
     cvSkillPct: number
+    published: boolean
+    note: string | null
   }>
 }
 

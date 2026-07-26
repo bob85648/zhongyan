@@ -310,7 +310,9 @@ async function handleTrain(row: TrainStatusRow) {
   try {
     const response = await trainProcess(row.processKey)
     const parts = response.data.results.map(
-      (r) => `${r.horizonSeconds}秒: ${r.version} (${r.algo}, 技能分 ${r.cvSkillPct > 0 ? '+' : ''}${r.cvSkillPct}%)`,
+      (r) =>
+        `${r.horizonSeconds}秒: ${r.version} (${r.algo}, 技能分 ${r.cvSkillPct > 0 ? '+' : ''}${r.cvSkillPct}%)` +
+        (r.published === false ? '【新版明显劣于现版，已自动回退】' : ''),
     )
     ElMessage.success(`${row.processName} 训练完成 —— ${parts.join('；')}`)
     await loadTrainStatus()

@@ -24,6 +24,23 @@ from ml.closed_loop.within_batch import build_invariant_features
 
 HORIZONS = (6, 30)  # 60 秒 / 300 秒
 MIN_ROWS_PER_BATCH = 120
+# 发布闸门：新版交叉验证技能分低于现版超过该幅度（百分点）判定为异常退化
+# （如训练池被低质量数据污染），自动回退不上岗；幅度内的正常波动允许发布
+PUBLISH_TOLERANCE_PCT = 3.0
+
+
+def _latest_meta(process_key: str, horizon_seconds: int) -> dict | None:
+    """读取当前最新版本模型的元数据（无模型时返回 None）。"""
+    import json
+
+    from ml.closed_loop.model_store import MODELS_DIR
+
+    if not MODELS_DIR.exists():
+        return None
+    candidates = sorted(MODELS_DIR.glob(f"{process_key}_{horizon_seconds}s_v*.json"))
+    if not candidates:
+        return None
+    return json.loads(candidates[-1].read_text(encoding="utf-8"))
 
 
 def build_batch_samples(data, horizon_steps: int) -> pd.DataFrame | None:
@@ -145,11 +162,32 @@ def train_horizon(datasets, horizon_steps: int) -> dict:
         "cv_mae_persistence": round(float(means["persistence"]), 4),
         "cv_skill_pct": round(float((1 - means[best_algo] / means["persistence"]) * 100), 1),
     }
-    path = save_model(datasets[0].spec.key, horizon_steps * 10, final_model, meta)
+    # 发布闸门：与现版技能分比较，异常退化则不落盘、现版继续在岗
+    process_key = datasets[0].spec.key
+    previous = _latest_meta(process_key, horizon_steps * 10)
+    if previous is not None:
+        prev_skill = float(previous.get("cv_skill_pct", -999.0))
+        if meta["cv_skill_pct"] < prev_skill - PUBLISH_TOLERANCE_PCT:
+            note = (
+                f"新版技能分 {meta['cv_skill_pct']:+.1f}% 较现版 "
+                f"{previous['version']}（{prev_skill:+.1f}%）退化超过 "
+                f"{PUBLISH_TOLERANCE_PCT} 个百分点，判定训练数据异常，自动回退不上岗"
+            )
+            print(f"\n[发布闸门] {note}")
+            return {
+                **meta,
+                "published": False,
+                "note": note,
+                "version": previous["version"],
+                "horizon_seconds": horizon_steps * 10,
+            }
+
+    path = save_model(process_key, horizon_steps * 10, final_model, meta)
     print(f"\n最终模型已保存: {path}")
     print(f"训练批次: {meta['train_batches']}")
     return {
         **meta,
+        "published": True,
         "version": path.stem.split("_")[-1],
         "horizon_seconds": horizon_steps * 10,
         "model_path": str(path),

@@ -49,11 +49,29 @@ async def clean_predict(file: UploadFile) -> dict:
         except ValueError as exc:
             raise HTTPException(status_code=400, detail=str(exc))
 
-    # 原始文件按 工序/批次 归档，作为后续前端触发训练的数据积累
+    # 原始文件按 工序/批次 归档，作为后续前端触发训练的数据积累。
+    # 归档保护：实时回流的流数据没有"-有效性"标签列（料头/料尾无法标注），
+    # 若同批次已存在带标签的归档文件，保留原件不覆盖——避免低信息版本
+    # 污染训练池（清洗质量下降会拖垮交叉验证技能分）
     safe_batch = re.sub(r"[^0-9A-Za-z_-]", "_", data.batch_no or "unknown")
     archive_path = ARCHIVE_DIR / data.spec.key / f"{safe_batch}.xlsx"
     archive_path.parent.mkdir(parents=True, exist_ok=True)
-    archive_path.write_bytes(content)
+    import io as _io
+
+    import pandas as _pd
+
+    new_labeled = any(
+        str(c).endswith("-有效性")
+        for c in _pd.read_excel(_io.BytesIO(content), nrows=0).columns
+    )
+    keep_existing = False
+    if not new_labeled and archive_path.exists():
+        keep_existing = any(
+            str(c).endswith("-有效性")
+            for c in _pd.read_excel(archive_path, nrows=0).columns
+        )
+    if not keep_existing:
+        archive_path.write_bytes(content)
 
     target = data.spec.target
     labels = data.validity[target].value_counts().to_dict()
@@ -332,6 +350,8 @@ def train(req: TrainRequest) -> dict:
                 "cvMaeBest": r["cv_mae_best"],
                 "cvMaePersistence": r["cv_mae_persistence"],
                 "cvSkillPct": r["cv_skill_pct"],
+                "published": r.get("published", True),
+                "note": r.get("note"),
             }
             for r in results
         ],
