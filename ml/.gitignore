@@ -1,4 +1,5 @@
-reports/
+reports/*
+!reports/*.json
 __pycache__/
 *.pyc
 data/
