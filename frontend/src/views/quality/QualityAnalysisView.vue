@@ -240,6 +240,7 @@ function renderBatchChart() {
 function qualityTagType(level: string) {
   if (level === 'A') return 'success'
   if (level === 'B') return 'primary'
+  if (level === 'N/A') return 'info'
   return 'warning'
 }
 

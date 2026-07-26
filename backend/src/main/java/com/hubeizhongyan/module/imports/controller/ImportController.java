@@ -33,9 +33,10 @@ public class ImportController {
     // 文件导入入口由开发者 czd 对接：当前用于演示“上传 -> 生成任务 -> 产出批次”的最小闭环。
     @PostMapping("/upload")
     public ApiResponse<UploadImportResponse> upload(
-        @RequestParam Long processId,
+        @RequestParam(required = false) Long processId,
         @RequestParam MultipartFile file
     ) {
+        // processId 仅作为表头无法识别工序时的兜底；正常情况按文件自动识别
         return ApiResponse.success(importDemoService.upload(processId, file));
     }
 

@@ -68,6 +68,7 @@ export interface RawImportResult {
   maeModel: number
   skill: number
   importedPoints: number
+  libraryMessage: string | null
 }
 
 export function uploadRawExcel(file: File) {

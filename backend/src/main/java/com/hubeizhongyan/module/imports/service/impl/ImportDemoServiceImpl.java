@@ -15,6 +15,7 @@ package com.hubeizhongyan.module.imports.service.impl;
 import com.hubeizhongyan.common.exception.BusinessException;
 import com.hubeizhongyan.common.support.BusinessProcessRegistry;
 import com.hubeizhongyan.common.support.BusinessProcessRegistry.BusinessProcessDefinition;
+import com.hubeizhongyan.module.forecast.service.ForecastService;
 import com.hubeizhongyan.module.imports.dto.ImportTaskResponse;
 import com.hubeizhongyan.module.imports.dto.UploadImportResponse;
 import com.hubeizhongyan.module.imports.service.ImportDemoService;
@@ -62,6 +63,7 @@ public class ImportDemoServiceImpl implements ImportDemoService {
     private final JdbcTemplate jdbcTemplate;
     private final ExcelImportParser excelImportParser;
     private final BusinessProcessRegistry businessProcessRegistry;
+    private final ForecastService forecastService;
 
     @PostConstruct
     public void initializeImportTables() {
@@ -73,8 +75,24 @@ public class ImportDemoServiceImpl implements ImportDemoService {
     @Transactional
     public UploadImportResponse upload(Long processId, MultipartFile file) {
         ensureImportTables();
-        BusinessProcessDefinition processDefinition = businessProcessRegistry.getById(processId);
         validateFile(file);
+
+        // 先解析，再按表头目标测点自动识别工序：文件本身是工序归属的唯一事实来源，
+        // 人工选择仅在无法识别时兜底，避免数据被导入到错误工序名下
+        ParsedWorkbook workbook = excelImportParser.parse(file);
+        Set<String> metricNames = new LinkedHashSet<>();
+        for (ParsedMetricRecord record : workbook.records()) {
+            metricNames.add(record.metricName());
+        }
+        BusinessProcessDefinition processDefinition = businessProcessRegistry
+            .detectByMetricNames(metricNames)
+            .orElseGet(() -> {
+                if (processId == null) {
+                    throw new BusinessException("未能按表头识别工序（缺少已知目标测点列），且未指定工序");
+                }
+                return businessProcessRegistry.getById(processId);
+            });
+        Long resolvedProcessId = processDefinition.id();
 
         LocalDateTime now = LocalDateTime.now();
         long fileId = nextId("uploaded_file");
@@ -88,7 +106,7 @@ public class ImportDemoServiceImpl implements ImportDemoService {
             VALUES (?, ?, ?, ?, ?, ?)
             """,
             fileId,
-            processId,
+            resolvedProcessId,
             fileName,
             file.getSize(),
             fileType,
@@ -103,7 +121,7 @@ public class ImportDemoServiceImpl implements ImportDemoService {
             """,
             taskId,
             fileId,
-            processId,
+            resolvedProcessId,
             processDefinition.processName(),
             null,
             STATUS_PROCESSING,
@@ -116,28 +134,42 @@ public class ImportDemoServiceImpl implements ImportDemoService {
         );
 
         try {
-            ParsedWorkbook workbook = excelImportParser.parse(file);
             List<NormalizedMetricRecord> normalizedRecords = normalizeRecords(taskId, processDefinition, fileName, workbook);
             if (normalizedRecords.isEmpty()) {
                 throw new BusinessException("导入文件未识别到可入库的测点数据");
             }
 
-            registerMetrics(processId, normalizedRecords);
+            registerMetrics(resolvedProcessId, normalizedRecords);
             persistStageRecords(taskId, fileName, workbook.sheetName(), normalizedRecords, now);
 
             Set<String> batchNos = collectBatchNos(normalizedRecords, fileName);
-            replaceBatchFacts(processId, batchNos);
-            insertFactRecords(processId, normalizedRecords, fileName, workbook.sheetName(), now);
-            insertBatchStatistics(processId, normalizedRecords, fileName, now);
+            replaceBatchFacts(resolvedProcessId, batchNos);
+            insertFactRecords(resolvedProcessId, normalizedRecords, fileName, workbook.sheetName(), now);
+            insertBatchStatistics(resolvedProcessId, normalizedRecords, fileName, now);
 
             ImportSummary summary = buildSummary(normalizedRecords, workbook.dataRowCount(), batchNos);
             updateTaskResult(taskId, summary, LocalDateTime.now());
 
+            // 同一次上传同步进入模型训练数据区并生成预测序列——"任意入口传一次，两个世界同时到账"
+            com.hubeizhongyan.module.forecast.dto.RawImportResponse forecast = null;
+            String mlMessage;
+            try {
+                forecast = forecastService.importRawExcel(file);
+                mlMessage = String.format(
+                    "已同步训练数据区并完成清洗预测：正常段 %d/%d 行，入库 %d 个预测点",
+                    forecast.getNormalRows(), forecast.getTotalRows(), forecast.getImportedPoints());
+            } catch (RuntimeException mlException) {
+                mlMessage = "清洗预测同步未完成：" + mlException.getMessage();
+            }
+
             return UploadImportResponse.builder()
                 .taskId(taskId)
+                .processName(processDefinition.processName())
                 .generatedBatchCode(summary.generatedBatchCode())
                 .status(summary.status())
                 .message(summary.message())
+                .mlMessage(mlMessage)
+                .forecast(forecast)
                 .build();
         } catch (RuntimeException exception) {
             updateTaskFailure(taskId, exception.getMessage(), LocalDateTime.now());

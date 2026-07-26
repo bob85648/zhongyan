@@ -46,14 +46,17 @@ ProcessSpec(
 ### 步骤 2：Java 侧登记工序主数据
 
 在 `backend/.../common/support/BusinessProcessRegistry.java` 的 `DEFINITIONS`
-里加一行（id 顺延）：
+里加一行（id 顺延，最后一个参数是目标测点列名，导入时靠它自动识别工序）：
 
 ```java
-new BusinessProcessDefinition(4L, "PROC_CUTTING", "切丝", "切丝工序历史数据分析"),
+new BusinessProcessDefinition(5L, "PROC_CUTTING", "切丝", "切丝工序历史数据分析",
+    "A切丝出口叶丝宽度"),
 ```
 
-应用启动时会自动把它播种进 `process_info` 表；所有页面下拉与工序管理列表
-读取的是 `process_info`（数据库），注册表仅作首次播种与导入校验。
+应用启动时会自动把它播种/更新进 `process_info` 表；所有页面下拉与工序管理
+列表读取的是 `process_info`（数据库），注册表仅作播种与表头自动识别。
+注意：注册表工序集合与 Python 侧 PROCESS_SPECS 保持同名同序，两侧的目标
+测点列名必须一致。
 
 ### 步骤 3：重启并验证
 

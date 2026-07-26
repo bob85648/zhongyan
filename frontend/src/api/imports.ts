@@ -17,22 +17,35 @@ export interface ImportTask {
 
 export interface UploadImportResult {
   taskId: number
+  processName: string
   generatedBatchCode: string
   status: string
   message: string
+  mlMessage: string | null
+  forecast: {
+    processName: string
+    batchNo: string
+    normalRows: number
+    totalRows: number
+    importedPoints: number
+    maeModel: number
+  } | null
 }
 
 export function getImportTasks() {
   return http.get<never, ApiResponse<ImportTask[]>>('/imports/tasks')
 }
 
-export function uploadImport(processId: number, file: File) {
+export function uploadImport(file: File, processId?: number) {
   const formData = new FormData()
-  formData.append('processId', String(processId))
+  if (processId !== undefined) {
+    formData.append('processId', String(processId))
+  }
   formData.append('file', file)
   return http.post<FormData, ApiResponse<UploadImportResult>>('/imports/upload', formData, {
     headers: {
       'Content-Type': 'multipart/form-data',
     },
+    timeout: 300000,
   })
 }

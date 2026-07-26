@@ -27,4 +27,6 @@ public class RawImportResponse {
     private double maeModel;
     private double skill;
     private int importedPoints;
+    /** 分析库（批次/质量/概览页数据）同步结果说明，由统一导入入口填充 */
+    private String libraryMessage;
 }

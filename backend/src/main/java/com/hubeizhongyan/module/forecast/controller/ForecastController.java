@@ -17,6 +17,9 @@ import com.hubeizhongyan.module.forecast.dto.ForecastOptionResponse;
 import com.hubeizhongyan.module.forecast.dto.ForecastPointResponse;
 import com.hubeizhongyan.module.forecast.dto.RawImportResponse;
 import com.hubeizhongyan.module.forecast.service.ForecastService;
+import com.hubeizhongyan.module.imports.dto.UploadImportResponse;
+import com.hubeizhongyan.module.imports.service.ImportDemoService;
+import com.hubeizhongyan.common.exception.BusinessException;
 import java.util.List;
 import lombok.RequiredArgsConstructor;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -33,6 +36,7 @@ import org.springframework.web.multipart.MultipartFile;
 public class ForecastController {
 
     private final ForecastService forecastService;
+    private final ImportDemoService importDemoService;
 
     @GetMapping("/options")
     public ApiResponse<List<ForecastOptionResponse>> options() {
@@ -75,7 +79,16 @@ public class ForecastController {
 
     @PostMapping("/upload-raw")
     public ApiResponse<RawImportResponse> uploadRaw(@RequestParam("file") MultipartFile file) {
-        return ApiResponse.success("清洗预测完成", forecastService.importRawExcel(file));
+        // 与导入任务页共用统一导入枢纽：一次上传同时进入分析库与模型训练数据区
+        UploadImportResponse unified = importDemoService.upload(null, file);
+        RawImportResponse forecast = unified.getForecast();
+        if (forecast == null) {
+            throw new BusinessException(unified.getMlMessage() == null
+                ? "清洗预测未完成" : unified.getMlMessage());
+        }
+        forecast.setLibraryMessage(String.format("分析库同步：%s（任务 #%d）",
+            unified.getStatus(), unified.getTaskId()));
+        return ApiResponse.success("清洗预测完成", forecast);
     }
 
     @PostMapping("/import")

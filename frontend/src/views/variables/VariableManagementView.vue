@@ -182,8 +182,8 @@ watch(selectedProcessId, () => {
 
 onMounted(async () => {
   try {
+    // loadProcessOptions 设定默认工序后由 watch 触发列表加载，此处不再重复请求
     await loadProcessOptions()
-    await loadVariableList()
   } catch (error) {
     ElMessage.error('数据类别管理初始化失败，请刷新页面后重试')
   }

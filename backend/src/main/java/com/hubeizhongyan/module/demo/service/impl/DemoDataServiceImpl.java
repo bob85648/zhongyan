@@ -42,8 +42,10 @@ public class DemoDataServiceImpl implements DemoDataService {
     private static final DateTimeFormatter FULL_TIME_FORMATTER = DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm:ss");
     private static final DateTimeFormatter SHORT_TIME_FORMATTER = DateTimeFormatter.ofPattern("MM-dd HH:mm");
 
+    // 等级按变异系数分档；均值为 0 时变异系数无定义，返回 N/A 而非误判为最差档
     private static final String QUALITY_LEVEL_CASE = """
         CASE
+            WHEN AVG(ABS(s.stddev_value / NULLIF(ABS(s.avg_value), 0))) IS NULL THEN 'N/A'
             WHEN AVG(ABS(s.stddev_value / NULLIF(ABS(s.avg_value), 0))) < 0.02 THEN 'A'
             WHEN AVG(ABS(s.stddev_value / NULLIF(ABS(s.avg_value), 0))) < 0.05 THEN 'B'
             ELSE 'C'

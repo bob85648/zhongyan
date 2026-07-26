@@ -1,10 +1,11 @@
 <script setup lang="ts">
 /**
  * 文件名称：HomeView
- * 文件说明：系统首页，负责展示正式库概览、首页分析筛选、单批次趋势图、多批次对比图以及批次统计表。
+ * 文件说明：系统首页（分析概览），负责展示正式库概览、多批次对比图与批次统计表。
  * 业务职责：
- * 1. 首页筛选必须遵循工序 -> 批次 -> 数据类别的业务链路，避免不同批次间不存在的数据类别被错误组合查询。
- * 2. 当工序或批次切换时，自动刷新当前批次下可用的数据类别，并重新拉取趋势与对比数据。
+ * 1. 筛选链路为 工序 -> 数据类别；单批次趋势与异常明细统一收敛在"批次分析"页，
+ *    首页不再重复承载，避免两页功能雷同。
+ * 2. 工序或数据类别切换时刷新多批次对比与统计表。
  * 3. 对无数据场景进行显式提示，确保首页分析结果对业务人员可理解、可判断。
  * 开发者：czd
  */
@@ -13,18 +14,14 @@ import { ElMessage } from 'element-plus'
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import {
   getBatchStatistics,
-  getBatches,
   getComparison,
   getOverview,
   getProcesses,
-  getTrend,
   getVariables,
-  type BatchOption,
   type BatchStatistic,
   type ComparisonPoint,
   type DemoOverview,
   type ProcessOption,
-  type TrendPoint,
   type VariableOption,
 } from '@/api/demo'
 import { getHealth } from '@/api/system'
@@ -35,23 +32,18 @@ const systemStore = useSystemStore()
 const healthStatus = ref('检测中...')
 const overview = ref<DemoOverview | null>(null)
 const processes = ref<ProcessOption[]>([])
-const batches = ref<BatchOption[]>([])
 const variables = ref<VariableOption[]>([])
-const trendPoints = ref<TrendPoint[]>([])
 const comparisonPoints = ref<ComparisonPoint[]>([])
 const batchStatistics = ref<BatchStatistic[]>([])
 
 const selectedProcessId = ref<number>()
-const selectedBatchId = ref<string>()
 const selectedVariableId = ref<string>()
 
 const loadingProcessScoped = ref(false)
 const loadingChartData = ref(false)
 
-const trendChartRef = ref<HTMLDivElement>()
 const comparisonChartRef = ref<HTMLDivElement>()
 
-let trendChart: echarts.ECharts | null = null
 let comparisonChart: echarts.ECharts | null = null
 let processRequestToken = 0
 let chartRequestToken = 0
@@ -88,17 +80,14 @@ async function loadPage() {
 async function loadProcessScopedData(processId: number) {
   const currentToken = ++processRequestToken
   loadingProcessScoped.value = true
-  batches.value = []
   variables.value = []
-  trendPoints.value = []
   comparisonPoints.value = []
   batchStatistics.value = []
-  selectedBatchId.value = undefined
   selectedVariableId.value = undefined
 
   try {
-    const [batchResponse, statisticResponse] = await Promise.all([
-      getBatches(processId),
+    const [variableResponse, statisticResponse] = await Promise.all([
+      getVariables(processId),
       getBatchStatistics(processId),
     ])
 
@@ -106,18 +95,17 @@ async function loadProcessScopedData(processId: number) {
       return
     }
 
-    batches.value = batchResponse.data
+    variables.value = variableResponse.data
     batchStatistics.value = statisticResponse.data
-    selectedBatchId.value = batches.value[0]?.id
+    selectedVariableId.value = variables.value[0]?.id
 
-    if (!selectedBatchId.value) {
+    if (!selectedVariableId.value) {
       await nextTick()
-      renderTrendChart()
       renderComparisonChart()
       return
     }
 
-    await loadVariablesForBatch(processId, selectedBatchId.value, currentToken)
+    await loadComparison(processId, selectedVariableId.value)
   } catch (error) {
     ElMessage.error('首页筛选数据加载失败，请确认当前工序已完成正式数据导入')
   } finally {
@@ -127,60 +115,25 @@ async function loadProcessScopedData(processId: number) {
   }
 }
 
-async function loadVariablesForBatch(processId: number, batchId: string, requestToken = processRequestToken) {
-  try {
-    const variableResponse = await getVariables(processId, batchId)
-    if (requestToken !== processRequestToken) {
-      return
-    }
-
-    const previousVariableId = selectedVariableId.value
-    variables.value = variableResponse.data
-    selectedVariableId.value = variables.value.find((item) => item.id === previousVariableId)?.id ?? variables.value[0]?.id
-
-    if (!selectedVariableId.value) {
-      trendPoints.value = []
-      comparisonPoints.value = []
-      await nextTick()
-      renderTrendChart()
-      renderComparisonChart()
-      return
-    }
-
-    await loadCharts(processId, selectedVariableId.value, batchId)
-  } catch (error) {
-    ElMessage.error('当前批次下的数据类别加载失败，请检查该批次是否存在有效历史数据')
-  }
-}
-
-async function loadCharts(processId: number, variableId: string, batchId: string) {
+async function loadComparison(processId: number, variableId: string) {
   const currentToken = ++chartRequestToken
   loadingChartData.value = true
 
   try {
-    const [trendResponse, comparisonResponse] = await Promise.all([
-      getTrend(processId, batchId, variableId),
-      getComparison(processId, variableId),
-    ])
-
+    const comparisonResponse = await getComparison(processId, variableId)
     if (currentToken !== chartRequestToken) {
       return
     }
-
-    trendPoints.value = trendResponse.data
     comparisonPoints.value = comparisonResponse.data
     await nextTick()
-    renderTrendChart()
     renderComparisonChart()
   } catch (error) {
     if (currentToken === chartRequestToken) {
-      trendPoints.value = []
       comparisonPoints.value = []
       await nextTick()
-      renderTrendChart()
       renderComparisonChart()
     }
-    ElMessage.error('首页分析图表加载失败，请确认当前筛选条件存在可分析的数据点')
+    ElMessage.error('多批次对比加载失败，请确认当前筛选条件存在可分析的数据点')
   } finally {
     if (currentToken === chartRequestToken) {
       loadingChartData.value = false
@@ -195,81 +148,6 @@ function formatRatePercent(value: number | null | undefined) {
 
 function formatMetricNumber(value: number | null | undefined) {
   return value === null || value === undefined ? '--' : Number(value).toFixed(3)
-}
-
-function renderTrendChart() {
-  if (!trendChartRef.value) {
-    return
-  }
-
-  trendChart ??= echarts.init(trendChartRef.value)
-  const hasData = trendPoints.value.length > 0
-
-  trendChart.setOption({
-    color: ['#5b9ee6', '#8fc3f5'],
-    tooltip: {
-      trigger: 'axis',
-      backgroundColor: 'rgba(255,255,255,0.96)',
-      borderColor: '#d8e6f5',
-      textStyle: { color: '#36506e' },
-    },
-    legend: {
-      top: 0,
-      data: ['原始值', '清洗值'],
-      textStyle: { color: '#5f7c9d' },
-    },
-    grid: { left: 40, right: 20, top: 44, bottom: 40 },
-    xAxis: {
-      type: 'category',
-      data: trendPoints.value.map((item) => item.collectTime),
-      axisLine: { lineStyle: { color: '#c9d9ea' } },
-      axisLabel: { color: '#6b85a3' },
-    },
-    yAxis: {
-      type: 'value',
-      axisLine: { show: false },
-      axisLabel: { color: '#6b85a3' },
-      splitLine: { lineStyle: { color: '#eaf1f8' } },
-    },
-    graphic: hasData
-      ? []
-      : [
-          {
-            type: 'text',
-            left: 'center',
-            top: 'middle',
-            style: {
-              text: '当前批次下暂无可展示的趋势数据',
-              fill: '#8da5bf',
-              fontSize: 16,
-            },
-          },
-        ],
-    series: [
-      {
-        name: '原始值',
-        type: 'line',
-        smooth: true,
-        data: trendPoints.value.map((item) => item.rawValue),
-        lineStyle: { width: 3 },
-        symbolSize: 7,
-        areaStyle: {
-          color: new echarts.graphic.LinearGradient(0, 0, 0, 1, [
-            { offset: 0, color: 'rgba(91, 158, 230, 0.28)' },
-            { offset: 1, color: 'rgba(91, 158, 230, 0.03)' },
-          ]),
-        },
-      },
-      {
-        name: '清洗值',
-        type: 'line',
-        smooth: true,
-        data: trendPoints.value.map((item) => item.cleanValue),
-        lineStyle: { width: 3 },
-        symbolSize: 6,
-      },
-    ],
-  })
 }
 
 function renderComparisonChart() {
@@ -365,31 +243,28 @@ watch(selectedProcessId, async (processId, oldProcessId) => {
   await loadProcessScopedData(processId)
 })
 
-watch(selectedBatchId, async (batchId, oldBatchId) => {
-  if (!selectedProcessId.value || !batchId || batchId === oldBatchId || loadingProcessScoped.value) {
-    return
-  }
-  await loadVariablesForBatch(selectedProcessId.value, batchId)
-})
-
 watch(selectedVariableId, async (variableId, oldVariableId) => {
-  if (!selectedProcessId.value || !selectedBatchId.value || !variableId || variableId === oldVariableId) {
+  if (!selectedProcessId.value || !variableId || variableId === oldVariableId) {
     return
   }
   if (loadingProcessScoped.value) {
     return
   }
-  await loadCharts(selectedProcessId.value, variableId, selectedBatchId.value)
+  await loadComparison(selectedProcessId.value, variableId)
 })
+
+function handleResize() {
+  comparisonChart?.resize()
+}
 
 onMounted(() => {
   void loadPage()
+  window.addEventListener('resize', handleResize)
 })
 
 onBeforeUnmount(() => {
-  trendChart?.dispose()
+  window.removeEventListener('resize', handleResize)
   comparisonChart?.dispose()
-  trendChart = null
   comparisonChart = null
 })
 </script>
@@ -452,27 +327,33 @@ onBeforeUnmount(() => {
               :value="item.id"
             />
           </el-select>
-          <el-select v-model="selectedBatchId" placeholder="请选择批次" :loading="loadingProcessScoped">
-            <el-option
-              v-for="item in batches"
-              :key="item.id"
-              :label="`${item.batchCode} / ${item.qualityLevel}`"
-              :value="item.id"
-            />
-          </el-select>
         </div>
       </el-card>
     </section>
 
     <section class="chart-grid">
       <el-card shadow="hover">
-        <template #header>{{ selectedVariableLabel }} 单批次趋势</template>
-        <div ref="trendChartRef" class="chart-box"></div>
-      </el-card>
-
-      <el-card shadow="hover">
         <template #header>{{ selectedVariableLabel }} 多批次对比</template>
         <div ref="comparisonChartRef" class="chart-box"></div>
+      </el-card>
+
+      <el-card shadow="hover" class="nav-card">
+        <template #header>深入分析入口</template>
+        <p class="nav-tip">单批次趋势与异常点明细已统一收敛至「批次分析」页，避免两页重复。</p>
+        <div class="nav-actions">
+          <router-link to="/batches">
+            <el-button type="primary" plain>批次分析：单批次趋势 / 异常明细</el-button>
+          </router-link>
+          <router-link to="/quality">
+            <el-button plain>质量分析：等级分层 / 缺失异常率</el-button>
+          </router-link>
+          <router-link to="/forecast">
+            <el-button plain>预测分析：提前预测 / 预警 / 传递链</el-button>
+          </router-link>
+          <router-link to="/data-governance">
+            <el-button plain>数据治理：完整性得分 / 导入健康度</el-button>
+          </router-link>
+        </div>
       </el-card>
     </section>
 
@@ -614,6 +495,22 @@ onBeforeUnmount(() => {
 .filter-grid {
   display: grid;
   gap: 14px;
+}
+
+.nav-tip {
+  margin: 0 0 14px;
+  color: var(--text-secondary);
+  line-height: 1.7;
+}
+
+.nav-actions {
+  display: grid;
+  gap: 12px;
+}
+
+.nav-actions :deep(.el-button) {
+  width: 100%;
+  justify-content: flex-start;
 }
 
 .chart-box {

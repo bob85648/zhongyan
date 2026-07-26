@@ -292,7 +292,8 @@ async function handleRawImport(file: File) {
     ElMessage.success(
       `${r.processName} 批次 ${r.batchNo} 清洗预测完成：正常段 ${r.normalRows}/${r.totalRows} 行` +
         `（料头 ${r.headRows}、料尾 ${r.tailRows}、超范围 ${r.outOfRangeRows}），` +
-        `模型 MAE ${r.maeModel.toFixed(4)}，入库 ${r.importedPoints} 个预测点`,
+        `模型 MAE ${r.maeModel.toFixed(4)}，入库 ${r.importedPoints} 个预测点` +
+        (r.libraryMessage ? `；${r.libraryMessage}` : ''),
     )
     await Promise.all([loadOptions(), loadTrainStatus()])
     // 自动切换到刚导入的序列，预警标红立即可见
