@@ -35,4 +35,6 @@ public interface ForecastService {
     JsonNode alertConfig();
 
     JsonNode chainAnalysis();
+
+    JsonNode predictLatest(JsonNode payload);
 }

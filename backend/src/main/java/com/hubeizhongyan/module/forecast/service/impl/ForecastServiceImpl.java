@@ -213,6 +213,21 @@ public class ForecastServiceImpl implements ForecastService {
     }
 
     @Override
+    public JsonNode predictLatest(JsonNode payload) {
+        try {
+            HttpHeaders headers = new HttpHeaders();
+            headers.setContentType(MediaType.APPLICATION_JSON);
+            String response = restTemplate.postForObject(
+                mlServiceBaseUrl + "/predict-latest",
+                new HttpEntity<>(payload.toString(), headers),
+                String.class);
+            return objectMapper.readTree(response);
+        } catch (RestClientException | IOException exc) {
+            throw new BusinessException("实时预测调用失败: " + exc.getMessage());
+        }
+    }
+
+    @Override
     public JsonNode chainAnalysis() {
         try {
             String response = restTemplate.getForObject(

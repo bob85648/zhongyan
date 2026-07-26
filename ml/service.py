@@ -195,6 +195,82 @@ def alert_config() -> list[dict]:
     return rows
 
 
+class PredictLatestRequest(BaseModel):
+    """实时预测请求：最近一段时间窗口的原始测点数据。
+
+    rows 为按时间升序的采样点列表，每项 {"time": "yyyy-MM-dd HH:mm:ss",
+    "values": {测点列名: 数值}}。窗口建议 ≥5 分钟（10 秒采样约 30 行），
+    特征构造需要目标测点最近 2 分钟的历史。
+    """
+
+    processKey: str
+    horizonSeconds: int = 60
+    rows: list[dict]
+
+
+@app.post("/predict-latest")
+def predict_latest(request: PredictLatestRequest) -> dict:
+    """模型部署的实时推理原语：给最近窗口，预测 horizon 秒后的目标值并给出
+    预警判定。供数采侧定时调用（如每 10 秒一次），是在线预警的地基接口。"""
+    import time as _time
+
+    t0 = _time.perf_counter()
+    spec = next((s for s in PROCESS_SPECS if s.key == request.processKey), None)
+    if spec is None:
+        raise HTTPException(status_code=404, detail=f"未知工序: {request.processKey}")
+    if request.horizonSeconds not in (60, 300):
+        raise HTTPException(status_code=400, detail="horizonSeconds 仅支持 60 或 300")
+    stored = load_latest(spec.key, request.horizonSeconds)
+    if stored is None:
+        raise HTTPException(status_code=400, detail=f"工序 {spec.name} 尚未训练该时域模型")
+    if len(request.rows) < 15:
+        raise HTTPException(status_code=400, detail="窗口数据不足，至少需要约 2.5 分钟的采样点")
+
+    import pandas as pd
+
+    try:
+        index = pd.to_datetime([r["time"] for r in request.rows])
+        frame = pd.DataFrame([r.get("values", {}) for r in request.rows], index=index)
+    except (KeyError, ValueError, TypeError) as exc:
+        raise HTTPException(status_code=400, detail=f"窗口数据格式错误: {exc}")
+    frame = frame.apply(pd.to_numeric, errors="coerce").sort_index()
+    if spec.target not in frame.columns:
+        raise HTTPException(status_code=400, detail=f"窗口缺少目标测点列: {spec.target}")
+    # 目标越出物理范围的时刻视为无效采样
+    lo, hi = spec.target_range
+    frame.loc[~frame[spec.target].between(lo, hi), spec.target] = None
+
+    feats, y = build_invariant_features(frame, spec.target)
+    valid = feats.dropna(subset=["y_now", "y_rstd", "y_trend"])
+    if valid.empty:
+        raise HTTPException(status_code=400, detail="窗口内有效样本不足（目标测点缺失或全部越界）")
+    last = valid.iloc[[-1]]
+    delta = float(stored.predict_aligned(last.drop(columns=["y_now"])).iloc[0])
+    current_value = float(last["y_now"].iloc[0])
+    predicted = current_value + delta
+
+    baseline = float(frame[spec.target].median())
+    alert = abs(predicted - baseline) > spec.alert_band
+    current_time = last.index[0]
+    return {
+        "processKey": spec.key,
+        "processName": spec.name,
+        "target": spec.target,
+        "horizonSeconds": request.horizonSeconds,
+        "currentTime": current_time.strftime("%Y-%m-%d %H:%M:%S"),
+        "currentValue": round(current_value, 4),
+        "forecastTime": (current_time + pd.Timedelta(seconds=request.horizonSeconds))
+            .strftime("%Y-%m-%d %H:%M:%S"),
+        "predictedValue": round(predicted, 4),
+        "baseline": round(baseline, 4),
+        "alertBand": spec.alert_band,
+        "alert": bool(alert),
+        "algo": stored.meta.get("algo", ""),
+        "modelVersion": stored.version,
+        "latencyMs": round((_time.perf_counter() - t0) * 1000, 1),
+    }
+
+
 class TrainRequest(BaseModel):
     processKey: str
 
