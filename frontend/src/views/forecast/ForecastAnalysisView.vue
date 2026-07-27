@@ -312,9 +312,14 @@ async function handleTrain(row: TrainStatusRow) {
     const parts = response.data.results.map(
       (r) =>
         `${r.horizonSeconds}秒: ${r.version} (${r.algo}, 技能分 ${r.cvSkillPct > 0 ? '+' : ''}${r.cvSkillPct}%)` +
-        (r.published === false ? '【新版明显劣于现版，已自动回退】' : ''),
+        (r.published === false ? `【未发布：${r.note ?? '未通过发布闸门'}】` : ''),
     )
-    ElMessage.success(`${row.processName} 训练完成 —— ${parts.join('；')}`)
+    const message = `${row.processName} 训练完成 —— ${parts.join('；')}`
+    if (response.data.results.some((result) => result.published === false)) {
+      ElMessage.warning(message)
+    } else {
+      ElMessage.success(message)
+    }
     await loadTrainStatus()
   } catch (error) {
     ElMessage.error('训练失败：归档批次不足 2 个，或 Python 服务未启动')

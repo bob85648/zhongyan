@@ -131,10 +131,10 @@ def parse_wide_excel(path: str | Path) -> ProcessData:
 
 
 def load_directory(data_dir: str | Path) -> list[ProcessData]:
-    """扫描目录下全部 xlsx 并解析，按工序链顺序返回。"""
+    """递归扫描目录下全部 xlsx 并解析，按工序链顺序返回。"""
     order = {s.key: i for i, s in enumerate(PROCESS_SPECS)}
     parsed: list[ProcessData] = []
-    for path in sorted(Path(data_dir).glob("*.xlsx")):
+    for path in sorted(Path(data_dir).rglob("*.xlsx")):
         try:
             parsed.append(parse_wide_excel(path))
         except ValueError as exc:

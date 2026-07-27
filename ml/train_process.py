@@ -21,12 +21,10 @@ from ml.closed_loop.model_store import save_model
 from ml.closed_loop.models import evaluate, model_zoo
 from ml.closed_loop.real_data import load_directory, normal_segment
 from ml.closed_loop.within_batch import build_invariant_features
+from ml.publication import publication_rejection_reason
 
 HORIZONS = (6, 30)  # 60 秒 / 300 秒
 MIN_ROWS_PER_BATCH = 120
-# 发布闸门：新版交叉验证技能分低于现版超过该幅度（百分点）判定为异常退化
-# （如训练池被低质量数据污染），自动回退不上岗；幅度内的正常波动允许发布
-PUBLISH_TOLERANCE_PCT = 3.0
 
 
 def _latest_meta(process_key: str, horizon_seconds: int) -> dict | None:
@@ -96,6 +94,11 @@ def train_horizon(datasets, horizon_steps: int) -> dict:
         batches[data.batch_no] = samples
         print(f"[{data.batch_no}] 样本 {len(samples)} 行, 特征 {samples.shape[1] - 2} 个")
 
+    if len(batches) < 2:
+        raise ValueError(
+            f"工序 {datasets[0].spec.key} 清洗后有效批次不足 2 个，无法跨批次训练"
+        )
+
     feat_cols = sorted(
         set().union(*(set(b.columns) for b in batches.values())) - {"__y_delta", "y_now"})
 
@@ -162,25 +165,19 @@ def train_horizon(datasets, horizon_steps: int) -> dict:
         "cv_mae_persistence": round(float(means["persistence"]), 4),
         "cv_skill_pct": round(float((1 - means[best_algo] / means["persistence"]) * 100), 1),
     }
-    # 发布闸门：与现版技能分比较，异常退化则不落盘、现版继续在岗
+    # 发布闸门：必须打赢 persistence，且不得相对现版异常退化。
     process_key = datasets[0].spec.key
     previous = _latest_meta(process_key, horizon_steps * 10)
-    if previous is not None:
-        prev_skill = float(previous.get("cv_skill_pct", -999.0))
-        if meta["cv_skill_pct"] < prev_skill - PUBLISH_TOLERANCE_PCT:
-            note = (
-                f"新版技能分 {meta['cv_skill_pct']:+.1f}% 较现版 "
-                f"{previous['version']}（{prev_skill:+.1f}%）退化超过 "
-                f"{PUBLISH_TOLERANCE_PCT} 个百分点，判定训练数据异常，自动回退不上岗"
-            )
-            print(f"\n[发布闸门] {note}")
-            return {
-                **meta,
-                "published": False,
-                "note": note,
-                "version": previous["version"],
-                "horizon_seconds": horizon_steps * 10,
-            }
+    note = publication_rejection_reason(meta, previous)
+    if note is not None:
+        print(f"\n[发布闸门] {note}")
+        return {
+            **meta,
+            "published": False,
+            "note": note,
+            "version": previous["version"] if previous is not None else "未发布",
+            "horizon_seconds": horizon_steps * 10,
+        }
 
     path = save_model(process_key, horizon_steps * 10, final_model, meta)
     print(f"\n最终模型已保存: {path}")
