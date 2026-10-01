@@ -120,6 +120,30 @@ python -m ml.train_process <数据目录> drying   # 留一批次交叉验证 + 
 - 未来数据格式变动的鲁棒性：按元数据特征清单对齐输入列，缺失特征自动以中位数插补
   （Ridge 管道内置 SimpleImputer）或 NaN 处理（HGBDT），测点增删/改名仅损失对应特征信息量
 
+模型管理接口：`GET /models` 查看模型清单，`GET /models/download?processKey=...&horizonSeconds=60&version=v...`
+下载指定版本的 `.joblib` 与 `.json` 压缩包。前端“模型管理”页已对这两个接口做了封装。
+
+## 统一七算法训练、验证与发布
+
+前端“模型管理”现在是统一入口，流程为：训练数据检查 → 七算法快速比较 → 排行榜 →
+完整留一批次验证并发布 → 归档批次预测试用 → 下载模型。比较算法包括 Persistence、
+Ridge、HGBDT、DLinear、GRU、CNN-TCN 和 PatchTST；快速比较最多使用 3 个验证批次，
+深度模型每折训练 6 轮。所有算法共享测试批次、测试时间点和预测目标。
+
+长任务由独立 Python 进程执行，状态持久化在 `ml/data/experiments/`。同一时间只允许一个
+训练或发布任务，页面每 2 秒恢复/刷新任务状态并支持取消。服务重启时，遗留运行状态会被
+标记为“已中断”。主要接口如下：
+
+- `GET /training-capabilities`：依赖和七算法可用性。
+- `POST /experiments`、`GET /experiments/{id}`：创建实验和查询进度。
+- `POST /experiments/{id}/cancel`、`POST /experiments/{id}/publish`：取消、完整验证并发布。
+- `GET /experiments/{id}/report?format=json|csv`：下载实验报告。
+- `POST /models/preview`：使用已发布版本对归档批次进行功能试用。
+
+发布模型按“工序 + 预测时域”维护当前版本。深度模型保存为 `.pt`，并在元数据中保存网络
+类型、64 点历史窗口和缩放参数；传统模型保存为 `.joblib`。下载 ZIP 包包含权重、完整元数据、
+预处理配置、评估摘要和使用说明。训练内归档批次的预测曲线仅用于功能试用，不代表泛化效果。
+
 ## 后续路线（对应方案 2027.4"时序建模技术方案"）
 
 1. 批次内时序特征深化：滑窗统计、变化率、工序段耦合特征。

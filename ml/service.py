@@ -11,19 +11,33 @@
 """
 
 import json
+import io
 import re
 import tempfile
+import zipfile
 from pathlib import Path
 
 from fastapi import FastAPI, HTTPException, UploadFile
+from fastapi.responses import StreamingResponse
 from pydantic import BaseModel
 
-from ml.closed_loop.model_store import MODELS_DIR, load_latest
+from ml.closed_loop.model_store import MODELS_DIR, active_models, load_latest, load_version
 from ml.closed_loop.real_chain import analyze_chain, what_if
 from ml.closed_loop.real_data import NORMAL_LABEL, normal_segment, parse_wide_excel
 from ml.closed_loop.within_batch import build_invariant_features, evaluate_horizon
 from ml.closed_loop.real_data import PROCESS_SPECS
 from ml.train_process import train_process_dir
+from ml.live_prediction import PredictLatestRequest, predict_window
+from ml.experiment_store import (
+    cancel_experiment,
+    capabilities,
+    create_experiment,
+    get_public,
+    list_states,
+    mark_interrupted,
+    publish_experiment,
+    report_bytes,
+)
 
 ARCHIVE_DIR = Path(__file__).parent / "data" / "archive"
 
@@ -31,6 +45,11 @@ HORIZON_STEPS = 6  # 60 秒
 MODEL_VERSION = "auto-clean-v1"
 
 app = FastAPI(title="hbzy-ml-service")
+mark_interrupted()
+from ml.replay_routes import router as replay_router
+from ml.replay import recover as recover_replays
+app.include_router(replay_router)
+recover_replays()
 
 
 @app.get("/health")
@@ -41,13 +60,21 @@ def health() -> dict:
 @app.post("/clean-predict")
 async def clean_predict(file: UploadFile) -> dict:
     content = await file.read()
-    with tempfile.NamedTemporaryFile(suffix=".xlsx", delete=True) as tmp:
-        tmp.write(content)
-        tmp.flush()
+    # Windows 不允许 pandas 在 NamedTemporaryFile 仍保持打开时再次读取该文件。
+    # 先关闭临时文件，再交给 pandas 解析，最后显式清理，避免上传接口返回 500。
+    tmp_path: Path | None = None
+    try:
+        with tempfile.NamedTemporaryFile(suffix=".xlsx", delete=False) as tmp:
+            tmp.write(content)
+            tmp.flush()
+            tmp_path = Path(tmp.name)
         try:
-            data = parse_wide_excel(Path(tmp.name))
+            data = parse_wide_excel(tmp_path)
         except ValueError as exc:
             raise HTTPException(status_code=400, detail=str(exc))
+    finally:
+        if tmp_path is not None:
+            tmp_path.unlink(missing_ok=True)
 
     # 原始文件按 工序/批次 归档，作为后续前端触发训练的数据积累。
     # 归档保护：实时回流的流数据没有"-有效性"标签列（料头/料尾无法标注），
@@ -84,7 +111,33 @@ async def clean_predict(file: UploadFile) -> dict:
 
     # 优先使用已训练的跨批次持久化模型（增量式，全段推理）；无模型时退回批次内建模
     stored = load_latest(data.spec.key, HORIZON_STEPS * 10)
-    if stored is not None:
+    if stored is not None and stored.meta.get("model_format") == "torch":
+        from ml.experiment_engine import predict_deep_series
+
+        try:
+            indexes, pred_values, actual_values, current_values = predict_deep_series(
+                stored, segment, target, HORIZON_STEPS * 10)
+        except ValueError as exc:
+            raise HTTPException(status_code=400, detail=str(exc))
+        err = abs(pred_values - actual_values)
+        err_persist = abs(current_values - actual_values)
+        algo = stored.meta.get("algo", "")
+        model_version = stored.version
+        metrics_payload = {
+            "maePersistence": round(float(err_persist.mean()), 4),
+            "maeModel": round(float(err.mean()), 4),
+            "skill": round(float(1 - err.mean() / max(err_persist.mean(), 1e-9)), 4),
+        }
+        forecast = [
+            {
+                "forecastTime": timestamp.strftime("%Y-%m-%d %H:%M:%S"),
+                "horizonSeconds": HORIZON_STEPS * 10,
+                "predictedValue": round(float(predicted), 4),
+                "actualValue": round(float(actual), 4),
+            }
+            for timestamp, predicted, actual in zip(indexes, pred_values, actual_values)
+        ]
+    elif stored is not None:
         feats, y = build_invariant_features(segment, target)
         y_future = y.shift(-HORIZON_STEPS)
         mask = feats["y_now"].notna() & feats["y_rstd"].notna() & y_future.notna()
@@ -222,81 +275,12 @@ def alert_config() -> list[dict]:
     return rows
 
 
-class PredictLatestRequest(BaseModel):
-    """实时预测请求：最近一段时间窗口的原始测点数据。
-
-    rows 为按时间升序的采样点列表，每项 {"time": "yyyy-MM-dd HH:mm:ss",
-    "values": {测点列名: 数值}}。窗口建议 ≥5 分钟（10 秒采样约 30 行），
-    特征构造需要目标测点最近 2 分钟的历史。
-    """
-
-    processKey: str
-    horizonSeconds: int = 60
-    rows: list[dict]
-
-
 @app.post("/predict-latest")
 def predict_latest(request: PredictLatestRequest) -> dict:
-    """模型部署的实时推理原语：给最近窗口，预测 horizon 秒后的目标值并给出
-    预警判定。供数采侧定时调用（如每 10 秒一次），是在线预警的地基接口。"""
-    import time as _time
-
-    t0 = _time.perf_counter()
-    spec = next((s for s in PROCESS_SPECS if s.key == request.processKey), None)
-    if spec is None:
-        raise HTTPException(status_code=404, detail=f"未知工序: {request.processKey}")
-    if request.horizonSeconds not in (60, 300):
-        raise HTTPException(status_code=400, detail="horizonSeconds 仅支持 60 或 300")
-    stored = load_latest(spec.key, request.horizonSeconds)
-    if stored is None:
-        raise HTTPException(status_code=400, detail=f"工序 {spec.name} 尚未训练该时域模型")
-    if len(request.rows) < 15:
-        raise HTTPException(status_code=400, detail="窗口数据不足，至少需要约 2.5 分钟的采样点")
-
-    import pandas as pd
-
     try:
-        index = pd.to_datetime([r["time"] for r in request.rows])
-        frame = pd.DataFrame([r.get("values", {}) for r in request.rows], index=index)
-    except (KeyError, ValueError, TypeError) as exc:
-        raise HTTPException(status_code=400, detail=f"窗口数据格式错误: {exc}")
-    frame = frame.apply(pd.to_numeric, errors="coerce").sort_index()
-    if spec.target not in frame.columns:
-        raise HTTPException(status_code=400, detail=f"窗口缺少目标测点列: {spec.target}")
-    # 目标越出物理范围的时刻视为无效采样
-    lo, hi = spec.target_range
-    frame.loc[~frame[spec.target].between(lo, hi), spec.target] = None
-
-    feats, y = build_invariant_features(frame, spec.target)
-    valid = feats.dropna(subset=["y_now", "y_rstd", "y_trend"])
-    if valid.empty:
-        raise HTTPException(status_code=400, detail="窗口内有效样本不足（目标测点缺失或全部越界）")
-    last = valid.iloc[[-1]]
-    delta = float(stored.predict_aligned(last.drop(columns=["y_now"])).iloc[0])
-    current_value = float(last["y_now"].iloc[0])
-    predicted = current_value + delta
-
-    baseline = float(frame[spec.target].median())
-    alert = abs(predicted - baseline) > spec.alert_band
-    current_time = last.index[0]
-    return {
-        "processKey": spec.key,
-        "processName": spec.name,
-        "target": spec.target,
-        "horizonSeconds": request.horizonSeconds,
-        "currentTime": current_time.strftime("%Y-%m-%d %H:%M:%S"),
-        "currentValue": round(current_value, 4),
-        "forecastTime": (current_time + pd.Timedelta(seconds=request.horizonSeconds))
-            .strftime("%Y-%m-%d %H:%M:%S"),
-        "predictedValue": round(predicted, 4),
-        "baseline": round(baseline, 4),
-        "alertBand": spec.alert_band,
-        "alert": bool(alert),
-        "algo": stored.meta.get("algo", ""),
-        "modelVersion": stored.version,
-        "latencyMs": round((_time.perf_counter() - t0) * 1000, 1),
-    }
-
+        return predict_window(request)
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc))
 
 class TrainRequest(BaseModel):
     processKey: str
@@ -304,29 +288,258 @@ class TrainRequest(BaseModel):
 
 @app.get("/train-status")
 def train_status() -> list[dict]:
-    """各工序的归档批次数与最新模型信息，供前端训练管理卡片展示。"""
+    """各工序的归档批次与两个预测时域的最新模型信息。"""
     rows = []
     for spec in PROCESS_SPECS:
         archive = ARCHIVE_DIR / spec.key
         batches = sorted(p.stem for p in archive.glob("*.xlsx")) if archive.exists() else []
-        latest = None
-        metas = sorted(MODELS_DIR.glob(f"{spec.key}_60s_v*.json")) if MODELS_DIR.exists() else []
-        if metas:
-            meta = json.loads(metas[-1].read_text(encoding="utf-8"))
-            latest = {
-                "version": meta["version"],
-                "algo": meta["algo"],
-                "trainBatches": len(meta["train_batches"]),
-                "cvSkillPct": meta.get("cv_skill_pct"),
-            }
+        models = _model_rows(spec.key, spec.name)
+        latest = max(
+            (item for item in models if item["horizonSeconds"] == 60),
+            key=lambda item: item["version"],
+            default=None,
+        )
         rows.append({
             "processKey": spec.key,
             "processName": spec.name,
             "archivedBatches": len(batches),
             "batchNos": batches,
             "latestModel": latest,
+            "latestModels": models,
         })
     return rows
+
+
+def _model_rows(process_key: str | None = None, process_name: str | None = None) -> list[dict]:
+    """读取模型元数据，不暴露服务器上的任意文件路径。"""
+    specs = [
+        spec for spec in PROCESS_SPECS
+        if process_key is None or spec.key == process_key
+    ]
+    rows = []
+    for spec in specs:
+        metas = sorted(MODELS_DIR.glob(f"{spec.key}_*_v*.json")) if MODELS_DIR.exists() else []
+        for meta_path in metas:
+            try:
+                meta = json.loads(meta_path.read_text(encoding="utf-8"))
+                horizon = int(meta["horizon_seconds"])
+                version = str(meta["version"])
+            except (OSError, ValueError, KeyError, json.JSONDecodeError):
+                continue
+            model_format = str(meta.get("model_format", "joblib"))
+            model_path = meta_path.with_suffix(".pt" if model_format == "torch" else ".joblib")
+            if not model_path.exists() or horizon not in (60, 300):
+                continue
+            current_version = active_models().get(f"{spec.key}:{horizon}")
+            same_horizon = [
+                path for path in metas
+                if path.name.startswith(f"{spec.key}_{horizon}s_v")
+            ]
+            latest_path = max(
+                same_horizon,
+                key=lambda path: tuple(
+                    int(part) for part in re.search(r"_v(\d{8})-(\d+)\.json$", path.name).groups()
+                ),
+            ) if same_horizon else None
+            rows.append({
+                "processKey": spec.key,
+                "processName": spec.name,
+                "horizonSeconds": horizon,
+                "version": version,
+                "algo": meta.get("algo", ""),
+                "trainedAt": meta.get("trained_at", ""),
+                "trainBatches": len(meta.get("train_batches", [])),
+                "trainRows": int(meta.get("train_rows", 0)),
+                "cvMaeBest": meta.get("cv_mae_best"),
+                "cvMaePersistence": meta.get("cv_mae_persistence"),
+                "cvSkillPct": meta.get("cv_skill_pct"),
+                "modelFormat": model_format,
+                "sourceExperimentId": meta.get("source_experiment_id"),
+                "historyWindowPoints": int(meta.get("lookback", 0)) if model_format == "torch" else 0,
+                "active": current_version == version or (current_version is None and meta_path == latest_path),
+            })
+    return sorted(rows, key=lambda item: (
+        item["processKey"], item["horizonSeconds"], item["version"]
+    ), reverse=False)
+
+
+@app.get("/models")
+def models(processKey: str | None = None) -> list[dict]:
+    """模型管理页使用的模型清单。"""
+    if processKey is not None and not any(spec.key == processKey for spec in PROCESS_SPECS):
+        raise HTTPException(status_code=404, detail=f"未知工序: {processKey}")
+    return _model_rows(processKey)
+
+
+@app.get("/models/download")
+def download_model(processKey: str, horizonSeconds: int, version: str) -> StreamingResponse:
+    """下载一个版本的模型权重、元数据与评估说明。"""
+    if not any(spec.key == processKey for spec in PROCESS_SPECS):
+        raise HTTPException(status_code=404, detail=f"未知工序: {processKey}")
+    if horizonSeconds not in (60, 300):
+        raise HTTPException(status_code=400, detail="horizonSeconds 仅支持 60 或 300")
+    if re.fullmatch(r"v\d{8}-\d+", version) is None:
+        raise HTTPException(status_code=400, detail="模型版本格式不正确")
+
+    stem = f"{processKey}_{horizonSeconds}s_{version}"
+    meta_path = MODELS_DIR / f"{stem}.json"
+    meta = json.loads(meta_path.read_text(encoding="utf-8")) if meta_path.is_file() else {}
+    model_format = meta.get("model_format", "joblib")
+    model_path = MODELS_DIR / f"{stem}.{('pt' if model_format == 'torch' else 'joblib')}"
+    if not meta_path.is_file() or not model_path.is_file():
+        raise HTTPException(status_code=404, detail="模型文件或元数据不存在")
+
+    payload = io.BytesIO()
+    with zipfile.ZipFile(payload, "w", compression=zipfile.ZIP_DEFLATED) as archive:
+        archive.write(model_path, arcname=model_path.name)
+        archive.write(meta_path, arcname=meta_path.name)
+        archive.writestr(
+            "preprocessing.json",
+            json.dumps({
+                "modelFormat": model_format,
+                "featureStyle": meta.get("feature_style"),
+                "features": meta.get("features", []),
+                "historyWindowPoints": meta.get("lookback", 0),
+                "samplingSeconds": 10,
+                "scale": meta.get("scale"),
+                "modelConfig": meta.get("model_config", {}),
+            }, ensure_ascii=False, indent=2),
+        )
+        archive.writestr(
+            "evaluation_summary.json",
+            json.dumps({
+                "algorithm": meta.get("algo"),
+                "mae": meta.get("cv_mae_best"),
+                "persistenceMae": meta.get("cv_mae_persistence"),
+                "skillPct": meta.get("cv_skill_pct"),
+                "sourceExperimentId": meta.get("source_experiment_id"),
+                "validation": meta.get("validation"),
+            }, ensure_ascii=False, indent=2),
+        )
+        archive.writestr(
+            "README.txt",
+            "模型权重与同名 JSON 元数据必须成对使用。\n"
+            "preprocessing.json 记录特征/窗口/缩放配置，evaluation_summary.json 记录验证结果。\n"
+            "推荐通过本项目统一推理适配层加载，避免遗漏预处理步骤。\n"
+            f"工序：{processKey}；预测时域：{horizonSeconds} 秒；版本：{version}。\n"
+            + ("深度模型推理需要连续 64 个有效的十秒采样点。\n" if model_format == "torch" else ""),
+        )
+    payload.seek(0)
+    return StreamingResponse(
+        payload,
+        media_type="application/zip",
+        headers={"Content-Disposition": f'attachment; filename="{stem}.zip"'},
+    )
+
+
+class ExperimentCreateRequest(BaseModel):
+    processKey: str
+    horizonSeconds: int = 60
+
+
+class PreviewRequest(BaseModel):
+    processKey: str
+    horizonSeconds: int = 60
+    version: str | None = None
+    batchNo: str
+
+
+@app.get("/training-capabilities")
+def training_capabilities() -> dict:
+    return capabilities()
+
+
+@app.post("/experiments")
+def experiments_create(request: ExperimentCreateRequest) -> dict:
+    try:
+        return create_experiment(request.processKey, request.horizonSeconds)
+    except (ValueError, RuntimeError) as exc:
+        raise HTTPException(status_code=400, detail=str(exc))
+
+
+@app.get("/experiments")
+def experiments_list() -> list[dict]:
+    return list_states()
+
+
+@app.get("/experiments/{experiment_id}")
+def experiments_get(experiment_id: str) -> dict:
+    try:
+        return get_public(experiment_id)
+    except (FileNotFoundError, StopIteration):
+        raise HTTPException(status_code=404, detail="实验记录不存在")
+
+
+@app.post("/experiments/{experiment_id}/cancel")
+def experiments_cancel(experiment_id: str) -> dict:
+    try:
+        return cancel_experiment(experiment_id)
+    except FileNotFoundError:
+        raise HTTPException(status_code=404, detail="实验记录不存在")
+
+
+@app.post("/experiments/{experiment_id}/publish")
+def experiments_publish(experiment_id: str) -> dict:
+    try:
+        return publish_experiment(experiment_id)
+    except (FileNotFoundError, ValueError, RuntimeError) as exc:
+        raise HTTPException(status_code=400, detail=str(exc))
+
+
+@app.get("/experiments/{experiment_id}/report")
+def experiments_report(experiment_id: str, format: str = "json") -> StreamingResponse:
+    if format not in ("json", "csv"):
+        raise HTTPException(status_code=400, detail="报告格式仅支持 json 或 csv")
+    try:
+        content, media_type = report_bytes(experiment_id, format)
+    except (FileNotFoundError, StopIteration):
+        raise HTTPException(status_code=404, detail="实验记录不存在")
+    return StreamingResponse(
+        io.BytesIO(content), media_type=media_type,
+        headers={"Content-Disposition": f'attachment; filename="{experiment_id}.{format}"'},
+    )
+
+
+@app.post("/models/preview")
+def models_preview(request: PreviewRequest) -> dict:
+    spec = next((item for item in PROCESS_SPECS if item.key == request.processKey), None)
+    if spec is None:
+        raise HTTPException(status_code=404, detail="未知工序")
+    stored = (load_version(request.processKey, request.horizonSeconds, request.version)
+              if request.version else load_latest(request.processKey, request.horizonSeconds))
+    if stored is None:
+        raise HTTPException(status_code=404, detail="模型版本不存在")
+    archive = ARCHIVE_DIR / request.processKey / f"{request.batchNo}.xlsx"
+    if not archive.is_file():
+        raise HTTPException(status_code=404, detail="归档批次不存在")
+    data = parse_wide_excel(archive)
+    segment = normal_segment(data)
+    if stored.meta.get("model_format") == "torch":
+        from ml.experiment_engine import predict_deep_series
+        try:
+            indexes, predictions, actuals, _ = predict_deep_series(
+                stored, segment, spec.target, request.horizonSeconds)
+        except ValueError as exc:
+            raise HTTPException(status_code=400, detail=str(exc))
+    else:
+        steps = request.horizonSeconds // 10
+        feats, values = build_invariant_features(segment, spec.target)
+        future = values.shift(-steps)
+        mask = feats["y_now"].notna() & feats["y_rstd"].notna() & future.notna()
+        selected = feats.loc[mask]
+        indexes = selected.index
+        predictions = selected["y_now"].to_numpy() + stored.predict_aligned(
+            selected.drop(columns=["y_now"])).to_numpy()
+        actuals = future.loc[mask].to_numpy()
+    points = [
+        {"time": ts.strftime("%Y-%m-%d %H:%M:%S"), "predictedValue": round(float(pred), 4),
+         "actualValue": round(float(actual), 4)}
+        for ts, pred, actual in zip(indexes, predictions, actuals)
+    ]
+    return {"processKey": request.processKey, "processName": spec.name,
+            "batchNo": request.batchNo, "horizonSeconds": request.horizonSeconds,
+            "algorithm": stored.meta.get("algo"), "version": stored.version,
+            "trainingDataPreview": True, "points": points}
 
 
 @app.post("/train")

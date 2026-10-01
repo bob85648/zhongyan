@@ -64,6 +64,13 @@ public class ImportDemoServiceImpl implements ImportDemoService {
     private final ExcelImportParser excelImportParser;
     private final BusinessProcessRegistry businessProcessRegistry;
     private final ForecastService forecastService;
+    private final com.hubeizhongyan.module.forecast.service.ReplayService replayService;
+
+    @Override
+    public com.fasterxml.jackson.databind.JsonNode uploadEvaluation(MultipartFile file) {
+        validateFile(file);
+        return replayService.upload(file);
+    }
 
     @PostConstruct
     public void initializeImportTables() {

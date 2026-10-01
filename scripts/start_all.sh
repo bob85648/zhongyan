@@ -76,6 +76,12 @@ elif [ "$has_dim" = 0 ] || [ "$has_forecast" = 0 ]; then
   say "警告：库表不完整（部分核心表缺失）。请人工核对后执行 hbzy_schema.sql（注意其为 DROP 重建脚本）"
 fi
 
+MIGRATION="backend/src/main/resources/sql/postgresql/20260905_forecast_migration.sql"
+if [ -f "$MIGRATION" ]; then
+  say "执行非破坏性数据库迁移..."
+  db -d "$DB_NAME" -q -f "$MIGRATION" >/dev/null || fail "预测表增量迁移失败"
+fi
+
 # ---------- 2. Python 清洗预测服务 (8001) ----------
 if http_up http://localhost:8001/health; then
   say "Python 服务已在运行，跳过"

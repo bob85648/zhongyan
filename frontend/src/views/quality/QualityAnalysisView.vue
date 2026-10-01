@@ -27,6 +27,7 @@ const qualityAnalysis = ref<QualityAnalysis | null>(null)
 
 const selectedProcessId = ref<number>()
 const selectedVariableId = ref<string>()
+const loadingVariables = ref(false)
 
 const levelChartRef = ref<HTMLDivElement>()
 const batchChartRef = ref<HTMLDivElement>()
@@ -69,15 +70,25 @@ async function loadPage() {
 
 async function loadVariablesAndAnalysis(processId: number) {
   // 切换工序后先刷新指标列表，再默认加载第一项指标的正式库统计结果。
-  const variableResponse = await getVariables(processId)
-  variables.value = variableResponse.data ?? []
-  selectedVariableId.value = variables.value[0]?.id
-  if (selectedVariableId.value) {
-    await loadQualityAnalysis(processId, selectedVariableId.value)
-  } else {
-    qualityAnalysis.value = null
-    await nextTick()
-    renderCharts()
+  loadingVariables.value = true
+  try {
+    const variableResponse = await getVariables(processId)
+    // 后端按工序过滤是主防线；这里再按当前工序名称兜底，避免旧服务或历史脏数据
+    // 把其他工序的指标带入质量分析下拉框。
+    const processName = processes.value.find((item) => item.id === processId)?.processName?.trim()
+    variables.value = (variableResponse.data ?? []).filter(
+      (item) => !processName || item.variableName.includes(processName),
+    )
+    selectedVariableId.value = variables.value[0]?.id
+    if (selectedVariableId.value) {
+      await loadQualityAnalysis(processId, selectedVariableId.value)
+    } else {
+      qualityAnalysis.value = null
+      await nextTick()
+      renderCharts()
+    }
+  } finally {
+    loadingVariables.value = false
   }
 }
 
@@ -266,7 +277,7 @@ watch(selectedProcessId, async (processId, oldProcessId) => {
 
 watch(selectedVariableId, async (variableId, oldVariableId) => {
   if (!selectedProcessId.value || !variableId) return
-  if (variableId === oldVariableId) return
+  if (variableId === oldVariableId || loadingVariables.value) return
   await loadQualityAnalysis(selectedProcessId.value, variableId)
 })
 
@@ -290,7 +301,7 @@ onBeforeUnmount(() => {
         <el-select v-model="selectedProcessId" placeholder="选择工序">
           <el-option v-for="item in processes" :key="item.id" :label="item.processName" :value="item.id" />
         </el-select>
-        <el-select v-model="selectedVariableId" placeholder="选择指标">
+        <el-select v-model="selectedVariableId" placeholder="选择指标" :loading="loadingVariables">
           <el-option
             v-for="item in variables"
             :key="item.id"

@@ -16,6 +16,7 @@
 import * as echarts from 'echarts'
 import { ElMessage } from 'element-plus'
 import { computed, nextTick, onBeforeUnmount, onMounted, ref } from 'vue'
+import { useRouter } from 'vue-router'
 import {
   getAlertConfig,
   getChainAnalysis,
@@ -24,7 +25,6 @@ import {
   getForecastPoints,
   getTrainStatus,
   importForecastCsv,
-  trainProcess,
   uploadRawExcel,
   type AlertConfigRow,
   type ChainAnalysis,
@@ -42,7 +42,7 @@ const loading = ref(false)
 const importing = ref(false)
 const rawImporting = ref(false)
 const trainStatus = ref<TrainStatusRow[]>([])
-const trainingKey = ref('')
+const trainStatusError = ref('')
 const alertConfigs = ref<AlertConfigRow[]>([])
 const chain = ref<ChainAnalysis | null>(null)
 const chainLoading = ref(false)
@@ -50,6 +50,7 @@ const whatIfFrom = ref('')
 const whatIfDelta = ref(0.5)
 const whatIfLoading = ref(false)
 const whatIfResult = ref<WhatIfResult | null>(null)
+const router = useRouter()
 
 const chartRef = ref<HTMLDivElement>()
 let chart: echarts.ECharts | null = null
@@ -200,11 +201,12 @@ async function loadPoints() {
 
 async function loadTrainStatus() {
   try {
+    trainStatusError.value = ''
     const response = await getTrainStatus()
     trainStatus.value = response.data
   } catch (error) {
-    // Python 服务未启动时静默降级，训练卡片显示为空
     trainStatus.value = []
+    trainStatusError.value = error instanceof Error ? error.message : '训练状态加载失败'
   }
 }
 
@@ -306,26 +308,7 @@ const chainSummary = computed(() => {
 })
 
 async function handleTrain(row: TrainStatusRow) {
-  trainingKey.value = row.processKey
-  try {
-    const response = await trainProcess(row.processKey)
-    const parts = response.data.results.map(
-      (r) =>
-        `${r.horizonSeconds}秒: ${r.version} (${r.algo}, 技能分 ${r.cvSkillPct > 0 ? '+' : ''}${r.cvSkillPct}%)` +
-        (r.published === false ? `【未发布：${r.note ?? '未通过发布闸门'}】` : ''),
-    )
-    const message = `${row.processName} 训练完成 —— ${parts.join('；')}`
-    if (response.data.results.some((result) => result.published === false)) {
-      ElMessage.warning(message)
-    } else {
-      ElMessage.success(message)
-    }
-    await loadTrainStatus()
-  } catch (error) {
-    ElMessage.error('训练失败：归档批次不足 2 个，或 Python 服务未启动')
-  } finally {
-    trainingKey.value = ''
-  }
+  await router.push({ path: '/model-management', query: { processKey: row.processKey } })
 }
 
 async function handleRawImport(file: File) {
@@ -529,6 +512,7 @@ onBeforeUnmount(() => {
         >
           <el-button :loading="importing">上传预测结果 CSV</el-button>
         </el-upload>
+        <el-button @click="router.push('/model-management')">模型管理</el-button>
       </div>
     </section>
 
@@ -721,9 +705,17 @@ onBeforeUnmount(() => {
       </template>
     </el-card>
 
-    <el-card v-if="trainStatus.length" shadow="hover">
+    <el-card shadow="hover">
       <template #header>模型训练（数据随导入自动归档，批次≥2 可训练）</template>
-      <el-table :data="trainStatus" stripe>
+      <el-alert
+        v-if="trainStatusError"
+        type="error"
+        show-icon
+        :closable="false"
+        :title="trainStatusError"
+      />
+      <el-empty v-else-if="!trainStatus.length" description="暂无工序训练状态" />
+      <el-table v-if="trainStatus.length" :data="trainStatus" stripe>
         <el-table-column prop="processName" label="工序" min-width="130" />
         <el-table-column prop="archivedBatches" label="已归档批次" width="110" />
         <el-table-column label="最新模型" min-width="220">
@@ -742,10 +734,9 @@ onBeforeUnmount(() => {
               type="primary"
               link
               :disabled="row.archivedBatches < 2"
-              :loading="trainingKey === row.processKey"
               @click="handleTrain(row)"
             >
-              训练模型
+              前往训练与比较
             </el-button>
           </template>
         </el-table-column>

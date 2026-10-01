@@ -19,14 +19,16 @@ const pageDescription = computed(() =>
 )
 
 const navItems = [
-  { label: '分析概览', to: '/' },
-  { label: '批次分析', to: '/batches' },
+  { label: '数据导入', to: '/imports' },
   { label: '质量分析', to: '/quality' },
-  { label: '预测分析', to: '/forecast' },
-  { label: '导入任务', to: '/imports' },
+  { label: '批次分析', to: '/batches' },
   { label: '数据治理', to: '/data-governance' },
-  { label: '工序管理', to: '/process-management' },
-  { label: '数据类别管理', to: '/variable-management' },
+  { label: '模型管理', to: '/model-management' },
+  { label: '实时预测', to: '/realtime' },
+  { label: '预测分析', to: '/forecast' },
+  { label: '工序间预测控制', to: '/interstage-control' },
+  { label: '数据看板', to: '/' },
+  { label: '工艺流程', to: '/process-management' },
 ]
 </script>
 
@@ -34,8 +36,7 @@ const navItems = [
   <div class="layout-shell">
     <aside class="layout-side">
       <div class="brand">
-        <div class="brand-title">武汉中烟</div>
-        <div class="brand-subtitle">历史数据分析系统</div>
+        <div class="brand-title">制丝全流程水分链多维度稳态控制模型研究</div>
       </div>
       <nav class="menu-list">
         <router-link
@@ -84,15 +85,10 @@ const navItems = [
 }
 
 .brand-title {
-  font-size: 24px;
+  font-size: 19px;
+  line-height: 1.5;
   font-weight: 700;
   color: #244c7a;
-}
-
-.brand-subtitle {
-  margin-top: 8px;
-  font-size: 13px;
-  color: #6887ab;
 }
 
 .menu-list {

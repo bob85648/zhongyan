@@ -30,6 +30,26 @@ public interface ForecastService {
 
     JsonNode trainStatus();
 
+    JsonNode models();
+
+    JsonNode trainingCapabilities();
+
+    JsonNode createExperiment(JsonNode payload);
+
+    JsonNode experiments();
+
+    JsonNode experiment(String experimentId);
+
+    JsonNode cancelExperiment(String experimentId);
+
+    JsonNode publishExperiment(String experimentId);
+
+    byte[] downloadExperimentReport(String experimentId, String format);
+
+    JsonNode previewModel(JsonNode payload);
+
+    byte[] downloadModel(String processKey, int horizonSeconds, String version);
+
     JsonNode train(String processKey);
 
     JsonNode alertConfig();

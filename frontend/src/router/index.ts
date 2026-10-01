@@ -1,7 +1,7 @@
 /**
  * 文件名称：router
- * 文件说明：前端路由入口文件，负责组织分析概览、批次分析、质量分析、导入任务、
- * 工序管理和数据类别管理等业务页面。
+ * 文件说明：前端路由入口文件，负责组织数据看板、批次分析、质量分析、数据导入、
+ * 数据治理、模型管理和工艺流程等业务页面。
  * 主要职责：
  * 1. 定义系统路由结构。
  * 2. 配置页面标题与描述元信息。
@@ -14,10 +14,12 @@ import DataGovernanceView from '@/views/governance/DataGovernanceView.vue'
 import ForecastAnalysisView from '@/views/forecast/ForecastAnalysisView.vue'
 import HomeView from '@/views/home/HomeView.vue'
 import ImportView from '@/views/imports/ImportView.vue'
+import InterstageControlView from '@/views/interstage/InterstageControlView.vue'
 import LayoutView from '@/views/layout/LayoutView.vue'
+import ModelManagementView from '@/views/models/ModelManagementView.vue'
+import RealtimePredictionView from '@/views/forecast/RealtimePredictionView.vue'
 import ProcessManagementView from '@/views/processes/ProcessManagementView.vue'
 import QualityAnalysisView from '@/views/quality/QualityAnalysisView.vue'
-import VariableManagementView from '@/views/variables/VariableManagementView.vue'
 
 const router = createRouter({
   history: createWebHistory(),
@@ -27,11 +29,15 @@ const router = createRouter({
       component: LayoutView,
       children: [
         {
+          path: 'realtime', name: 'realtime', component: RealtimePredictionView,
+          meta: { title: '实时预测', description: '使用真实历史批次回放，观察模型滚动预测与实际到达后的效果。' },
+        },
+        {
           path: '',
           name: 'home',
           component: HomeView,
           meta: {
-            title: '分析概览',
+            title: '数据看板',
             description: '查看正式库数据概览、批次趋势与多批次对比结果。',
           },
         },
@@ -63,11 +69,29 @@ const router = createRouter({
           },
         },
         {
+          path: 'interstage-control',
+          name: 'interstage-control',
+          component: InterstageControlView,
+          meta: {
+            title: '工序间预测控制',
+            description: '查看各工序衔接段的数据需求、预测目标与待确认的控制量。',
+          },
+        },
+        {
+          path: 'model-management',
+          name: 'model-management',
+          component: ModelManagementView,
+          meta: {
+            title: '模型管理',
+            description: '查看模型版本、执行训练并下载模型文件。',
+          },
+        },
+        {
           path: 'imports',
           name: 'imports',
           component: ImportView,
           meta: {
-            title: '导入任务',
+            title: '数据导入',
             description: '上传原始批次宽表 Excel，写入正式分析库并生成批次统计结果。',
           },
         },
@@ -85,17 +109,8 @@ const router = createRouter({
           name: 'process-management',
           component: ProcessManagementView,
           meta: {
-            title: '工序管理',
+            title: '工艺流程',
             description: '查看当前纳入正式库分析范围的工序主数据、数据规模与采集覆盖情况。',
-          },
-        },
-        {
-          path: 'variable-management',
-          name: 'variable-management',
-          component: VariableManagementView,
-          meta: {
-            title: '数据类别管理',
-            description: '按工序查看正式库数据类别编码、名称、覆盖规模和数据类别统计画像。',
           },
         },
       ],

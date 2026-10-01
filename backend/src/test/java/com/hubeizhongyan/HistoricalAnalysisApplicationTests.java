@@ -17,6 +17,7 @@ import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.test.web.servlet.MockMvc;
 
 import static org.hamcrest.Matchers.greaterThanOrEqualTo;
+import static org.hamcrest.Matchers.hasSize;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
@@ -80,6 +81,25 @@ class HistoricalAnalysisApplicationTests {
             .andExpect(jsonPath("$.data.totalBatchCount").value(greaterThanOrEqualTo(3)))
             .andExpect(jsonPath("$.data.qualityLevelStatistics.length()").value(greaterThanOrEqualTo(2)))
             .andExpect(jsonPath("$.data.batchStatistics.length()").value(greaterThanOrEqualTo(3)));
+    }
+
+    @Test
+    void variablesShouldOnlyReturnMetricsBelongingToSelectedProcess() throws Exception {
+        // 同一 process_id 下即使混入其他工序指标，下拉框也只返回名称匹配当前工序的指标。
+        mockMvc.perform(get("/api/demo/variables")
+                .param("processId", "1"))
+            .andExpect(status().isOk())
+            .andExpect(jsonPath("$.code").value(200))
+            .andExpect(jsonPath("$.data", hasSize(1)))
+            .andExpect(jsonPath("$.data[0].id").value("P002"))
+            .andExpect(jsonPath("$.data[0].variableName").value("A松散回潮出口含水率"));
+
+        mockMvc.perform(get("/api/demo/variables")
+                .param("processId", "1")
+                .param("batchId", "BATCH-A-001"))
+            .andExpect(status().isOk())
+            .andExpect(jsonPath("$.data", hasSize(1)))
+            .andExpect(jsonPath("$.data[0].id").value("P002"));
     }
 
     @Test

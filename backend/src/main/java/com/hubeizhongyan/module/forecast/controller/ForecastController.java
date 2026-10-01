@@ -22,8 +22,12 @@ import com.hubeizhongyan.module.imports.service.ImportDemoService;
 import com.hubeizhongyan.common.exception.BusinessException;
 import java.util.List;
 import lombok.RequiredArgsConstructor;
+import org.springframework.http.HttpHeaders;
+import org.springframework.http.MediaType;
+import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
@@ -55,6 +59,73 @@ public class ForecastController {
     @GetMapping("/train-status")
     public ApiResponse<JsonNode> trainStatus() {
         return ApiResponse.success(forecastService.trainStatus());
+    }
+
+    @GetMapping("/models")
+    public ApiResponse<JsonNode> models() {
+        return ApiResponse.success(forecastService.models());
+    }
+
+    @GetMapping("/training-capabilities")
+    public ApiResponse<JsonNode> trainingCapabilities() {
+        return ApiResponse.success(forecastService.trainingCapabilities());
+    }
+
+    @PostMapping("/experiments")
+    public ApiResponse<JsonNode> createExperiment(@RequestBody JsonNode payload) {
+        return ApiResponse.success("实验已创建", forecastService.createExperiment(payload));
+    }
+
+    @GetMapping("/experiments")
+    public ApiResponse<JsonNode> experiments() {
+        return ApiResponse.success(forecastService.experiments());
+    }
+
+    @GetMapping("/experiments/{experimentId}")
+    public ApiResponse<JsonNode> experiment(@PathVariable String experimentId) {
+        return ApiResponse.success(forecastService.experiment(experimentId));
+    }
+
+    @PostMapping("/experiments/{experimentId}/cancel")
+    public ApiResponse<JsonNode> cancelExperiment(@PathVariable String experimentId) {
+        return ApiResponse.success("已请求取消", forecastService.cancelExperiment(experimentId));
+    }
+
+    @PostMapping("/experiments/{experimentId}/publish")
+    public ApiResponse<JsonNode> publishExperiment(@PathVariable String experimentId) {
+        return ApiResponse.success("发布验证已启动", forecastService.publishExperiment(experimentId));
+    }
+
+    @GetMapping("/experiments/{experimentId}/report")
+    public ResponseEntity<byte[]> downloadExperimentReport(
+        @PathVariable String experimentId,
+        @RequestParam(defaultValue = "json") String format) {
+        byte[] content = forecastService.downloadExperimentReport(experimentId, format);
+        MediaType type = "csv".equalsIgnoreCase(format)
+            ? MediaType.parseMediaType("text/csv;charset=UTF-8") : MediaType.APPLICATION_JSON;
+        return ResponseEntity.ok()
+            .header(HttpHeaders.CONTENT_DISPOSITION,
+                "attachment; filename=\"" + experimentId + "." + format + "\"")
+            .contentType(type)
+            .body(content);
+    }
+
+    @PostMapping("/models/preview")
+    public ApiResponse<JsonNode> previewModel(@RequestBody JsonNode payload) {
+        return ApiResponse.success(forecastService.previewModel(payload));
+    }
+
+    @GetMapping("/models/download")
+    public ResponseEntity<byte[]> downloadModel(
+        @RequestParam String processKey,
+        @RequestParam int horizonSeconds,
+        @RequestParam String version) {
+        byte[] content = forecastService.downloadModel(processKey, horizonSeconds, version);
+        String filename = processKey + "_" + horizonSeconds + "s_" + version + ".zip";
+        return ResponseEntity.ok()
+            .header(HttpHeaders.CONTENT_DISPOSITION, "attachment; filename=\"" + filename + "\"")
+            .contentType(MediaType.parseMediaType("application/zip"))
+            .body(content);
     }
 
     @GetMapping("/alert-config")

@@ -7,7 +7,7 @@
  * 1. 展示制丝工艺流程总览，帮助业务人员先建立整体工艺认知再查看工序明细。
  * 2. 加载工序列表并提供前端搜索和排序能力。
  * 3. 通过弹窗展示工序简要详情，避免主页面信息过载。
- * 4. 提供进入数据类别管理、批次分析和质量分析的快捷入口。
+ * 4. 提供进入批次分析和质量分析的快捷入口。
  * 开发者：czd
  */
 import { ElMessage } from 'element-plus'
@@ -93,15 +93,6 @@ async function openDetail(processId: number) {
   }
 }
 
-function goToVariableManagement(processId: number) {
-  void router.push({
-    path: '/variable-management',
-    query: {
-      processId: String(processId),
-    },
-  })
-}
-
 function goToBatchAnalysis() {
   void router.push('/batches')
 }
@@ -184,11 +175,10 @@ onMounted(() => {
           </template>
         </el-table-column>
         <el-table-column prop="lastCollectTime" label="最近采集时间" min-width="180" />
-        <el-table-column label="操作" width="250" fixed="right">
+        <el-table-column label="操作" width="140" fixed="right">
           <template #default="{ row }">
             <div class="action-buttons">
               <el-button link type="primary" @click="openDetail(row.processId)">查看详情</el-button>
-              <el-button link type="primary" @click="goToVariableManagement(row.processId)">数据类别管理</el-button>
             </div>
           </template>
         </el-table-column>

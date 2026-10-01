@@ -36,13 +36,16 @@ import lombok.RequiredArgsConstructor;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.core.io.ByteArrayResource;
 import org.springframework.http.HttpEntity;
+import org.springframework.http.HttpMethod;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.MediaType;
+import org.springframework.http.ResponseEntity;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.util.LinkedMultiValueMap;
 import org.springframework.util.MultiValueMap;
 import org.springframework.web.client.RestClientException;
 import org.springframework.web.client.RestTemplate;
+import org.springframework.web.util.UriComponentsBuilder;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.multipart.MultipartFile;
@@ -198,6 +201,108 @@ public class ForecastServiceImpl implements ForecastService {
             return objectMapper.readTree(response);
         } catch (RestClientException | IOException exc) {
             throw new BusinessException("训练状态查询失败，请确认 Python 服务已启动: " + exc.getMessage());
+        }
+    }
+
+    @Override
+    public JsonNode models() {
+        try {
+            String response = restTemplate.getForObject(
+                mlServiceBaseUrl + "/models", String.class);
+            return objectMapper.readTree(response);
+        } catch (RestClientException | IOException exc) {
+            throw new BusinessException("模型清单查询失败，请确认 Python 服务已启动: " + exc.getMessage());
+        }
+    }
+
+    @Override
+    public JsonNode trainingCapabilities() {
+        return getMlJson("/training-capabilities", "训练能力查询失败");
+    }
+
+    @Override
+    public JsonNode createExperiment(JsonNode payload) {
+        return postMlJson("/experiments", payload, "创建算法实验失败");
+    }
+
+    @Override
+    public JsonNode experiments() {
+        return getMlJson("/experiments", "实验记录查询失败");
+    }
+
+    @Override
+    public JsonNode experiment(String experimentId) {
+        return getMlJson("/experiments/" + experimentId, "实验进度查询失败");
+    }
+
+    @Override
+    public JsonNode cancelExperiment(String experimentId) {
+        return postMlJson("/experiments/" + experimentId + "/cancel",
+            objectMapper.createObjectNode(), "取消实验失败");
+    }
+
+    @Override
+    public JsonNode publishExperiment(String experimentId) {
+        return postMlJson("/experiments/" + experimentId + "/publish",
+            objectMapper.createObjectNode(), "模型验证发布失败");
+    }
+
+    @Override
+    public byte[] downloadExperimentReport(String experimentId, String format) {
+        try {
+            String url = UriComponentsBuilder.fromUriString(
+                    mlServiceBaseUrl + "/experiments/" + experimentId + "/report")
+                .queryParam("format", format).build().encode().toUriString();
+            ResponseEntity<byte[]> response = restTemplate.exchange(
+                url, HttpMethod.GET, HttpEntity.EMPTY, byte[].class);
+            return response.getBody() == null ? new byte[0] : response.getBody();
+        } catch (RestClientException exc) {
+            throw new BusinessException("实验报告下载失败: " + exc.getMessage());
+        }
+    }
+
+    @Override
+    public JsonNode previewModel(JsonNode payload) {
+        return postMlJson("/models/preview", payload, "模型预测试用失败");
+    }
+
+    private JsonNode getMlJson(String path, String message) {
+        try {
+            String response = restTemplate.getForObject(mlServiceBaseUrl + path, String.class);
+            return objectMapper.readTree(response);
+        } catch (RestClientException | IOException exc) {
+            throw new BusinessException(message + ": " + exc.getMessage());
+        }
+    }
+
+    private JsonNode postMlJson(String path, JsonNode payload, String message) {
+        try {
+            HttpHeaders headers = new HttpHeaders();
+            headers.setContentType(MediaType.APPLICATION_JSON);
+            String response = restTemplate.postForObject(
+                mlServiceBaseUrl + path, new HttpEntity<>(payload.toString(), headers), String.class);
+            return objectMapper.readTree(response);
+        } catch (RestClientException | IOException exc) {
+            throw new BusinessException(message + ": " + exc.getMessage());
+        }
+    }
+
+    @Override
+    public byte[] downloadModel(String processKey, int horizonSeconds, String version) {
+        try {
+            String url = UriComponentsBuilder.fromUriString(mlServiceBaseUrl + "/models/download")
+                .queryParam("processKey", processKey)
+                .queryParam("horizonSeconds", horizonSeconds)
+                .queryParam("version", version)
+                .build()
+                .encode()
+                .toUriString();
+            ResponseEntity<byte[]> response = restTemplate.exchange(
+                url, HttpMethod.GET, HttpEntity.EMPTY, byte[].class);
+            return response.getBody() == null ? new byte[0] : response.getBody();
+        } catch (RestClientException exc) {
+            throw new BusinessException("模型下载失败，请确认模型版本存在且 Python 服务已启动: "
+                + exc.getMessage());
         }
     }
 

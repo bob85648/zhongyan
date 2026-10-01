@@ -42,7 +42,19 @@ function Resolve-PsqlPath {
     }
     $fromPath = Get-Command psql -ErrorAction SilentlyContinue
     if ($fromPath) { return $fromPath.Source }
-    Fail "psql not found. Install PostgreSQL or add psql to PATH."
+    return $null
+}
+
+function Resolve-MavenPath {
+    $candidates = @()
+    if ($env:HBZY_MAVEN) { $candidates += $env:HBZY_MAVEN }
+    $candidates += "E:\shixun2\maven\apache-maven-3.9.10\bin\mvn.cmd"
+    foreach ($candidate in $candidates) {
+        if (Test-Path -LiteralPath $candidate) { return $candidate }
+    }
+    $fromPath = Get-Command mvn -ErrorAction SilentlyContinue
+    if ($fromPath) { return $fromPath.Source }
+    return $null
 }
 
 function Test-PortListening([int]$PortNumber) {
@@ -50,16 +62,44 @@ function Test-PortListening([int]$PortNumber) {
 }
 
 function Invoke-Psql([string]$TargetDb, [string[]]$ExtraArgs) {
-    & $script:Psql -h $DbHost -p $Port -U $Username -d $TargetDb -v ON_ERROR_STOP=1 @ExtraArgs
+    if ($script:UseDockerPsql) {
+        $dockerArgs = @($ExtraArgs)
+        $fileIndex = [Array]::IndexOf([string[]]$dockerArgs, "-f")
+        if ($fileIndex -ge 0 -and $fileIndex + 1 -lt $dockerArgs.Count) {
+            $localFile = $dockerArgs[$fileIndex + 1]
+            $containerFile = "/tmp/" + [System.IO.Path]::GetFileName($localFile)
+            docker cp $localFile "hbzy-postgres:$containerFile" | Out-Null
+            if ($LASTEXITCODE -ne 0) { throw "Failed to copy SQL migration into hbzy-postgres: $localFile" }
+            $dockerArgs[$fileIndex + 1] = $containerFile
+        }
+        & docker exec hbzy-postgres psql -U $Username -d $TargetDb -v ON_ERROR_STOP=1 @dockerArgs
+    } else {
+        & $script:Psql -h $DbHost -p $Port -U $Username -d $TargetDb -v ON_ERROR_STOP=1 @ExtraArgs
+    }
 }
 
 # ---------- 0. Tooling checks ----------
-foreach ($tool in @("java", "mvn", "npm", "python")) {
+foreach ($tool in @("java", "npm", "python")) {
     if (-not (Get-Command $tool -ErrorAction SilentlyContinue)) {
         Fail "$tool not found in PATH."
     }
 }
+$script:Maven = Resolve-MavenPath
+if (-not $script:Maven) { Fail "Maven not found. Set HBZY_MAVEN or install Maven." }
+Say "Using Maven: $script:Maven"
 $script:Psql = Resolve-PsqlPath
+$script:UseDockerPsql = $false
+if (-not $script:Psql) {
+    if (-not (Get-Command docker -ErrorAction SilentlyContinue)) {
+        Fail "psql not found and Docker is unavailable. Install PostgreSQL client tools or Docker."
+    }
+    $dockerDb = docker ps --filter "name=^hbzy-postgres$" --filter "status=running" --format "{{.Names}}"
+    if ($dockerDb -notcontains "hbzy-postgres") {
+        Fail "psql not found and running Docker container hbzy-postgres was not found."
+    }
+    $script:UseDockerPsql = $true
+    Say "Local psql not found; using psql inside Docker container hbzy-postgres."
+}
 $env:PGPASSWORD = $Password
 
 # ---------- 1. PostgreSQL: database and schema ----------
@@ -83,6 +123,12 @@ if (-not $hasDim -and -not $hasForecast) {
     Invoke-Psql $Database @("-q", "-f", (Join-Path $Root "backend\src\main\resources\sql\postgresql\hbzy_schema.sql")) | Out-Null
 } elseif (-not $hasDim -or -not $hasForecast) {
     Say "WARNING: schema is partially initialized. Review manually and run hbzy_schema.sql yourself (it DROP-recreates tables)."
+}
+
+$migration = Join-Path $Root "backend\src\main\resources\sql\postgresql\20260905_forecast_migration.sql"
+if (Test-Path -LiteralPath $migration) {
+    Say "Applying non-destructive database migrations..."
+    Invoke-Psql $Database @("-q", "-f", $migration) | Out-Null
 }
 
 # ---------- 2. Python clean-predict service (8001) ----------
@@ -109,7 +155,12 @@ if (Test-PortListening 8080) {
     if (-not $jar) {
         Say "Building backend jar (first run may take a few minutes)..."
         Push-Location (Join-Path $Root "backend")
-        mvn "-Dmaven.repo.local=.mvn-repo" package -DskipTests -q
+        $mavenArgs = @()
+        $mavenSettings = Join-Path $Root "backend\maven-settings-local.xml"
+        if (Test-Path -LiteralPath $mavenSettings) {
+            $mavenArgs += @("-s", $mavenSettings)
+        }
+        & $script:Maven @mavenArgs "-Dmaven.repo.local=.mvn-repo" package -DskipTests -q
         $buildOk = ($LASTEXITCODE -eq 0)
         Pop-Location
         if (-not $buildOk) { Fail "Backend build failed." }

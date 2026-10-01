@@ -91,6 +91,111 @@ export interface TrainStatusRow {
     trainBatches: number
     cvSkillPct: number | null
   } | null
+  latestModels: ModelInfo[]
+}
+
+export interface ModelInfo {
+  processKey: string
+  processName: string
+  horizonSeconds: number
+  version: string
+  algo: string
+  trainedAt: string
+  trainBatches: number
+  trainRows: number
+  cvMaeBest: number | null
+  cvMaePersistence: number | null
+  cvSkillPct: number | null
+  modelFormat: 'joblib' | 'torch'
+  sourceExperimentId: string | null
+  historyWindowPoints: number
+  active: boolean
+}
+
+export interface AlgorithmCapability {
+  key: string
+  name: string
+  available: boolean
+}
+
+export interface TrainingCapabilities {
+  algorithms: AlgorithmCapability[]
+  torchAvailable: boolean
+  message: string
+  horizons: number[]
+  minimumBatches: number
+  minimumSamplesPerBatch: number
+  quickFolds: number
+  quickEpochs: number
+}
+
+export interface RankingRow {
+  algorithm: string
+  mae: number
+  rmse: number
+  skillPct: number
+  seconds: number
+}
+
+export interface FoldRow {
+  heldOut: string
+  algorithm: string
+  samples: number
+  mae: number
+  rmse: number
+  seconds: number
+}
+
+export interface ExperimentResult {
+  winner: string
+  ranking: string[]
+  rankingRows: RankingRow[]
+  foldRows: FoldRow[]
+  folds: string[]
+  validBatches: string[]
+  skippedBatches: Array<{ batchNo: string; reason: string }>
+  algorithmErrors: Record<string, string>
+  config: Record<string, unknown>
+  results?: Array<Record<string, unknown>>
+}
+
+export interface ExperimentInfo {
+  id: string
+  processKey: string
+  processName: string
+  horizonSeconds: number
+  status: string
+  stage: string
+  currentAlgorithm: string | null
+  currentFold: number
+  totalFolds: number
+  currentEpoch: number
+  totalEpochs: number
+  progressPct: number
+  elapsedSeconds: number
+  createdAt: string
+  finishedAt: string | null
+  error: string | null
+  historical?: boolean
+  result: ExperimentResult | null
+  publication: {
+    published: boolean
+    algorithm?: string
+    version?: string
+    reason?: string
+    validation?: ExperimentResult
+  } | null
+}
+
+export interface ModelPreview {
+  processKey: string
+  processName: string
+  batchNo: string
+  horizonSeconds: number
+  algorithm: string
+  version: string
+  trainingDataPreview: boolean
+  points: Array<{ time: string; predictedValue: number; actualValue: number }>
 }
 
 export interface TrainResult {
@@ -196,6 +301,60 @@ export function getChainAnalysis() {
 
 export function getTrainStatus() {
   return http.get<never, ApiResponse<TrainStatusRow[]>>('/forecast/train-status')
+}
+
+export function getModels() {
+  return http.get<never, ApiResponse<ModelInfo[]>>('/forecast/models')
+}
+
+export function getTrainingCapabilities() {
+  return http.get<never, ApiResponse<TrainingCapabilities>>('/forecast/training-capabilities')
+}
+
+export function createExperiment(processKey: string, horizonSeconds: number) {
+  return http.post<never, ApiResponse<ExperimentInfo>>('/forecast/experiments', {
+    processKey,
+    horizonSeconds,
+  })
+}
+
+export function getExperiments() {
+  return http.get<never, ApiResponse<ExperimentInfo[]>>('/forecast/experiments')
+}
+
+export function getExperiment(id: string) {
+  return http.get<never, ApiResponse<ExperimentInfo>>(`/forecast/experiments/${id}`)
+}
+
+export function cancelExperiment(id: string) {
+  return http.post<never, ApiResponse<ExperimentInfo>>(`/forecast/experiments/${id}/cancel`)
+}
+
+export function publishExperiment(id: string) {
+  return http.post<never, ApiResponse<ExperimentInfo>>(`/forecast/experiments/${id}/publish`)
+}
+
+export function downloadExperimentReport(id: string, format: 'json' | 'csv') {
+  return http.get<never, Blob>(`/forecast/experiments/${id}/report`, {
+    params: { format },
+    responseType: 'blob',
+    timeout: 120000,
+  })
+}
+
+export function previewModel(model: Pick<ModelInfo, 'processKey' | 'horizonSeconds' | 'version'>, batchNo: string) {
+  return http.post<never, ApiResponse<ModelPreview>>('/forecast/models/preview', {
+    ...model,
+    batchNo,
+  }, { timeout: 120000 })
+}
+
+export function downloadModel(model: Pick<ModelInfo, 'processKey' | 'horizonSeconds' | 'version'>) {
+  return http.get<never, Blob>('/forecast/models/download', {
+    params: model,
+    responseType: 'blob',
+    timeout: 120000,
+  })
 }
 
 export function trainProcess(processKey: string) {

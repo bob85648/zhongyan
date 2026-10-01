@@ -103,19 +103,22 @@ public class DemoDataServiceImpl implements DemoDataService {
     @Override
     public List<VariableOptionResponse> listVariables(Long processId, String batchId) {
         BusinessProcessDefinition definition = businessProcessRegistry.getById(processId);
+        String metricNamePattern = "%" + definition.processName() + "%";
         if (StringUtils.hasText(batchId)) {
             return jdbcTemplate.query(
                 """
-                SELECT f.metric_code,
-                       COALESCE(MAX(m.metric_name), MAX(f.metric_name), f.metric_code) AS metric_name,
+                SELECT s.metric_code,
+                       COALESCE(MAX(s.metric_name), MAX(m.metric_name), s.metric_code) AS metric_name,
                        MIN(COALESCE(m.metric_order, m.id, 999999)) AS sort_order
-                FROM fact_process_metric_value f
+                FROM ads_batch_metric_stat s
                 LEFT JOIN dim_process_metric m
-                  ON m.process_id = f.process_id
-                 AND m.metric_code = f.metric_code
-                WHERE f.process_id = ? AND f.batch_no = ?
-                GROUP BY f.metric_code
-                ORDER BY sort_order, f.metric_code
+                  ON m.process_id = s.process_id
+                 AND m.metric_code = s.metric_code
+                WHERE s.process_id = ?
+                  AND s.batch_no = ?
+                  AND s.metric_name LIKE ?
+                GROUP BY s.metric_code
+                ORDER BY sort_order, s.metric_code
                 """,
                 (rs, rowNum) -> VariableOptionResponse.builder()
                     .id(rs.getString("metric_code"))
@@ -123,33 +126,42 @@ public class DemoDataServiceImpl implements DemoDataService {
                     .unit("")  // 正式库暂无单位字段，留空由前端按需展示，不再冒用工序名
                     .build(),
                 processId,
-                batchId
+                batchId,
+                metricNamePattern
             );
         }
         return jdbcTemplate.query(
             """
-            SELECT metric_code, metric_name
-            FROM dim_process_metric
-            WHERE process_id = ?
-            ORDER BY COALESCE(metric_order, id), metric_code
+            SELECT s.metric_code,
+                   COALESCE(MAX(s.metric_name), MAX(m.metric_name), s.metric_code) AS metric_name,
+                   MIN(COALESCE(m.metric_order, m.id, 999999)) AS sort_order
+            FROM ads_batch_metric_stat s
+            LEFT JOIN dim_process_metric m
+              ON m.process_id = s.process_id
+             AND m.metric_code = s.metric_code
+            WHERE s.process_id = ?
+              AND s.metric_name LIKE ?
+            GROUP BY s.metric_code
+            ORDER BY sort_order, s.metric_code
             """,
             (rs, rowNum) -> VariableOptionResponse.builder()
                 .id(rs.getString("metric_code"))
                 .variableName(rs.getString("metric_name"))
                 .unit("")  // 正式库暂无单位字段，留空由前端按需展示，不再冒用工序名
                 .build(),
-            processId
+            processId,
+            metricNamePattern
         );
     }
 
     @Override
     public List<BatchOptionResponse> listBatches(Long processId) {
-        businessProcessRegistry.getById(processId);
+        BusinessProcessDefinition definition = businessProcessRegistry.getById(processId);
         String sql = """
             SELECT s.batch_no,
                    %s AS quality_level
             FROM ads_batch_metric_stat s
-            WHERE s.process_id = ?
+            WHERE s.process_id = ? AND s.metric_name LIKE ?
             GROUP BY s.batch_no
             ORDER BY MAX(s.end_time) DESC
             """.formatted(QUALITY_LEVEL_CASE);
@@ -160,7 +172,8 @@ public class DemoDataServiceImpl implements DemoDataService {
                 .batchCode(rs.getString("batch_no"))
                 .qualityLevel(rs.getString("quality_level"))
                 .build(),
-            processId
+            processId,
+            "%" + definition.processName() + "%"
         );
     }
 
@@ -497,13 +510,28 @@ public class DemoDataServiceImpl implements DemoDataService {
     }
 
     private String queryMetricName(Long processId, String metricCode) {
-        String metricName = jdbcTemplate.queryForObject(
-            "SELECT metric_name FROM dim_process_metric WHERE process_id = ? AND metric_code = ?",
+        List<String> metricNames = jdbcTemplate.queryForList(
+            """
+            SELECT metric_name
+            FROM ads_batch_metric_stat
+            WHERE process_id = ? AND metric_code = ? AND metric_name IS NOT NULL
+            ORDER BY end_time DESC
+            LIMIT 1
+            """,
             String.class,
             processId,
             metricCode
         );
-        return metricName == null ? metricCode : metricName;
+        if (!metricNames.isEmpty()) {
+            return metricNames.get(0);
+        }
+        metricNames = jdbcTemplate.queryForList(
+            "SELECT metric_name FROM dim_process_metric WHERE process_id = ? AND metric_code = ? LIMIT 1",
+            String.class,
+            processId,
+            metricCode
+        );
+        return metricNames.isEmpty() || metricNames.get(0) == null ? metricCode : metricNames.get(0);
     }
 
     private BusinessProcessDefinition resolveProcessByBatch(String batchId) {

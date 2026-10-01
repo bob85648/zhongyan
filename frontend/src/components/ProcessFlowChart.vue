@@ -5,133 +5,25 @@
  * 由主骨、交替分布于主骨上下的分支骨以及挂载在分支骨上的核心设备、质量指标条目构成，
  * 帮助业务人员在查看工序主数据前建立完整的工艺流程与质量控制点认知。
  * 主要职责：
- * 1. 按工艺顺序计算各工序分支骨的几何位置，交替分布于主骨上下两侧。
+ * 1. 按原始工艺总图的分组与上下位置计算分支骨，不用数组奇偶推断位置。
  * 2. 将每个工序的核心设备与质量指标以横向条目线挂载到对应分支骨上。
  * 3. 以 SVG 矢量方式绘制，保证任意缩放下线条与文字清晰，并支持横向滚动查看完整流程。
  * 开发者：czd
  */
 import { computed } from 'vue'
 
-interface ProcessFlowStage {
-  code: string
-  name: string
-  equipment: string[]
-  indicators: string[]
-}
-
-const stages: ProcessFlowStage[] = [
-  {
-    code: '01',
-    name: '备料',
-    equipment: ['BL405101 备料输送机'],
-    indicators: [],
-  },
-  {
-    code: '02',
-    name: '分片',
-    equipment: ['QP405102 分片机'],
-    indicators: ['切片厚度(mm)：1.60±0.15'],
-  },
-  {
-    code: '03',
-    name: '松散回潮',
-    equipment: ['HC405105 松散回潮机'],
-    indicators: ['出口烟片含水率(%)：16.50±1.50', '出口烟片温度(℃)：68.00±5.00'],
-  },
-  {
-    code: '04',
-    name: '烟片除杂',
-    equipment: ['MS405106 除麻筛除块机', 'CZ405107 振筛'],
-    indicators: ['烟片剔除率(%)：≥90.0', '烟片纯净率(%)：≥99.0'],
-  },
-  {
-    code: '05',
-    name: '烟片预混',
-    equipment: ['YH405108 预混柜'],
-    indicators: [],
-  },
-  {
-    code: '06',
-    name: '烟片加料',
-    equipment: ['WJ405109 定量喂料机', 'SF405110 筛分机', 'JL405111 加料机'],
-    indicators: [
-      '加料后烟片重量偏差(%)：±1.0',
-      '出口烟片含水率(%)：19.00±1.00',
-      '出口烟片温度(℃)：45.00±5.00',
-      '加料精度(%)：≤1.00',
-      '防腐剂精度(%)：≤2.00',
-    ],
-  },
-  {
-    code: '07',
-    name: '配叶贮叶',
-    equipment: ['CY405112 贮叶柜'],
-    indicators: [],
-  },
-  {
-    code: '08',
-    name: '切叶丝',
-    equipment: ['WJ405201 定量喂料机', 'SF405202 筛分机', 'QS405203 切丝机'],
-    indicators: ['烟丝宽度(mm)：1.1±0.1'],
-  },
-  {
-    code: '09',
-    name: '叶丝增温增湿',
-    equipment: ['WJ405204 定量喂料机', 'HT405205 增温增湿机'],
-    indicators: ['HT 入口烟丝含水率(%)：18.20±0.30', '出口烟丝温度(℃)：78.00±3.00'],
-  },
-  {
-    code: '10',
-    name: '叶丝干燥',
-    equipment: ['HS405206 烘丝机'],
-    indicators: ['出口烟丝含水率(%)：13.00±0.50', '出口烟丝温度(℃)：63.00±5.00'],
-  },
-  {
-    code: '11',
-    name: '叶丝风选',
-    equipment: ['FX405207 一级风选机', 'FX405208 二级风选机'],
-    indicators: ['梗中含丝率(%)：<15.0', '二次柔性风选剔除梗(kg/1000kg 叶丝)：≥12.0'],
-  },
-  {
-    code: '12',
-    name: '烟丝掺配',
-    equipment: ['WJ405301 膨丝掺配喂料机', 'WJ405302 回丝掺配喂料机', 'WJ405303 梗丝掺配喂料机'],
-    indicators: [
-      '梗丝含水率(%)：12.50±0.50',
-      '膨胀烟丝含水率(%)：11.80~13.40',
-      '回丝含水率(%)：12.50±1.00',
-    ],
-  },
-  {
-    code: '13',
-    name: '烟丝加香',
-    equipment: ['WJ405305 定量喂料机', 'JX405307 加香机', 'SF405306 筛分机'],
-    indicators: [
-      '整丝率(%)：≥80.0',
-      '碎丝率(%)：≤3.00',
-      '填充值(cm³/g)：≥3.8',
-      '加香后含水率(%)：12.60±0.50',
-      '加香精度(%)：≤0.50',
-    ],
-  },
-  {
-    code: '14',
-    name: '配丝贮丝',
-    equipment: ['CS405308 贮丝柜'],
-    indicators: ['出柜烟丝含水率(%)：12.50±0.50'],
-  },
-]
+import { processStages as stages } from '@/domain/processTopology'
 
 /**
- * 鱼骨图几何参数。分支骨在主骨上下交替分布，同侧相邻分支间距为 2 倍 SLOT，
- * 该间距大于最长条目文字宽度，可保证同侧条目文字不会相互重叠。
+ * 鱼骨图几何参数。原图的上下工序共用一列，分支向左展开。
+ * 列间距留足条目文字空间，保证同侧相邻分支不会相互重叠。
  */
-const SLOT = 170
+const SLOT = 340
 const ROW_H = 18
 const ROW_START = 32
 const SLOPE = 0.5
 const NAME_GAP = 32
-const AX0 = 268
+const AX0 = 340
 const HEAD_W = 132
 const ITEM_FS = 11
 
@@ -192,13 +84,15 @@ const layout = computed(() => {
   const ySpine = halfHeight
   const height = halfHeight * 2
 
-  stages.forEach((stage, index) => {
-    const side = index % 2 === 0 ? -1 : 1
-    const ax = AX0 + index * SLOT
-    const items = [
-      ...stage.equipment.map((text) => ({ text, kind: 'equipment' as const })),
-      ...stage.indicators.map((text) => ({ text, kind: 'indicator' as const })),
-    ]
+  stages.forEach((stage) => {
+    const side = stage.diagram.side === 'above' ? -1 : 1
+    const ax = AX0 + stage.diagram.column * SLOT
+    const equipmentItems = stage.equipment.map((text) => ({ text, kind: 'equipment' as const }))
+    const indicatorItems = stage.indicators.map((text) => ({ text, kind: 'indicator' as const }))
+    const indicatorFirst = stage.diagram.firstGroup === 'indicator'
+    const items = indicatorFirst
+      ? [...indicatorItems, ...equipmentItems]
+      : [...equipmentItems, ...indicatorItems]
 
     // 上侧分支自外向内排列，下侧分支自内向外排列，保证条目始终按数组顺序自上而下阅读。
     const distanceOf = (displayIndex: number) =>
@@ -206,7 +100,7 @@ const layout = computed(() => {
 
     const rows: FishboneRow[] = items.map((item, displayIndex) => {
       const v = distanceOf(displayIndex)
-      const attachX = ax + v * SLOPE
+      const attachX = ax - v * SLOPE
       const textWidth = measure(item.text)
       return {
         text: item.text,
@@ -220,8 +114,8 @@ const layout = computed(() => {
 
     const labels: FishboneLabel[] = []
     const groups: Array<{ kind: 'equipment' | 'indicator'; from: number; count: number }> = [
-      { kind: 'equipment', from: 0, count: stage.equipment.length },
-      { kind: 'indicator', from: stage.equipment.length, count: stage.indicators.length },
+      { kind: 'equipment', from: indicatorFirst ? stage.indicators.length : 0, count: stage.equipment.length },
+      { kind: 'indicator', from: indicatorFirst ? 0 : stage.equipment.length, count: stage.indicators.length },
     ]
 
     groups.forEach((group) => {
@@ -234,14 +128,14 @@ const layout = computed(() => {
       labels.push({
         text,
         kind: group.kind,
-        x: ax + v * SLOPE + 8,
+        x: ax - v * SLOPE + 8,
         y: ySpine + side * v,
         width: measure(text, 10.5) + 12,
       })
     })
 
     const vTip = ROW_START + Math.max(items.length - 1, 0) * ROW_H + NAME_GAP
-    const tipX = ax + vTip * SLOPE
+    const tipX = ax - vTip * SLOPE
     const tipY = ySpine + side * vTip
 
     branches.push({
@@ -270,7 +164,7 @@ const layout = computed(() => {
 <template>
   <div class="fishbone">
     <p class="fishbone-hint">
-      按制丝工艺顺序展示 {{ stages.length }} 个工序节点及其核心设备与质量指标，可横向滚动查看完整流程。
+      依据原始工艺总图展示 {{ stages.length }} 个工序节点及其核心设备与质量指标，可横向滚动查看完整流程。
     </p>
 
     <div class="fishbone-scroller">

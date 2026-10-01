@@ -21,6 +21,11 @@ Thumbs.db
 *.log
 logs/
 
+# Runtime model experiment state and imported training archives
+ml/data/experiments/
+ml/data/archive/
+ml/data/replays/
+
 # Environment
 .env
 .env.local
@@ -29,3 +34,9 @@ application-local.yml
 
 # 交付打包产物
 dist/
+
+# Local build settings and report rendering intermediates
+backend/maven-settings-local.xml
+reports/.model_report_qa/
+reports/.model_report_assets/
+teacher_docx_qa/
