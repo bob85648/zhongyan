@@ -13,7 +13,8 @@
  * 5. 提供预测结果 CSV 上传导入入口。
  * 开发者：czd
  */
-import * as echarts from 'echarts'
+import * as echarts from '@/charts/runtime'
+import { initChart, useChartResize } from '@/charts/theme'
 import { ElMessage } from 'element-plus'
 import { computed, nextTick, onBeforeUnmount, onMounted, ref } from 'vue'
 import { useRouter } from 'vue-router'
@@ -359,7 +360,7 @@ function renderChart() {
   if (!chartRef.value) {
     return
   }
-  chart ??= echarts.init(chartRef.value)
+  chart ??= initChart(chartRef.value)
   const hasData = points.value.length > 0
   const horizon = selectedOption.value?.horizonSeconds ?? 0
   const analysis = alertAnalysis.value
@@ -379,18 +380,18 @@ function renderChart() {
       data: [
         {
           yAxis: analysis.baseline,
-          lineStyle: { color: '#8da5bf', type: 'dashed' },
-          label: { formatter: '稳态基准', color: '#8da5bf' },
+          lineStyle: { color: '#9aaac0', type: 'dashed' },
+          label: { formatter: '稳态基准', color: '#9aaac0' },
         },
         {
           yAxis: analysis.baseline + analysis.band,
-          lineStyle: { color: '#d1495b', type: 'dotted' },
-          label: { formatter: '预警上限', color: '#d1495b' },
+          lineStyle: { color: '#fb7185', type: 'dotted' },
+          label: { formatter: '预警上限', color: '#fb7185' },
         },
         {
           yAxis: analysis.baseline - analysis.band,
-          lineStyle: { color: '#d1495b', type: 'dotted' },
-          label: { formatter: '预警下限', color: '#d1495b' },
+          lineStyle: { color: '#fb7185', type: 'dotted' },
+          label: { formatter: '预警下限', color: '#fb7185' },
         },
       ],
     }
@@ -419,7 +420,7 @@ function renderChart() {
       name: '失准点',
       type: 'scatter',
       symbolSize: 7,
-      itemStyle: { color: '#e8871e' },
+      itemStyle: { color: '#fbbf24' },
       data: analysis.modelErrorIdx.map((i) => [i, points.value[i].predictedValue]),
     })
     legendData.push('失准点')
@@ -427,32 +428,32 @@ function renderChart() {
 
   chart.setOption(
     {
-      color: ['#48566b', '#d1495b', '#e8871e'],
+      color: ['#38bdf8', '#a78bfa', '#fbbf24'],
       tooltip: {
         trigger: 'axis',
-        backgroundColor: 'rgba(255,255,255,0.96)',
-        borderColor: '#d8e6f5',
-        textStyle: { color: '#36506e' },
+        backgroundColor: '#1c293e',
+        borderColor: '#29364b',
+        textStyle: { color: '#9aaac0' },
       },
       legend: {
         top: 0,
         data: legendData,
-        textStyle: { color: '#5f7c9d' },
+        textStyle: { color: '#9aaac0' },
       },
       grid: { left: 56, right: 20, top: 44, bottom: 42 },
       xAxis: {
         type: 'category',
         data: points.value.map((p) => p.forecastTime.slice(11)),
-        axisLine: { lineStyle: { color: '#c9d9ea' } },
-        axisLabel: { color: '#6b85a3' },
+        axisLine: { lineStyle: { color: '#29364b' } },
+        axisLabel: { color: '#9aaac0' },
       },
       yAxis: {
         type: 'value',
         name: '含水率(%)',
         scale: true,
-        nameTextStyle: { color: '#6b85a3' },
-        axisLabel: { color: '#6b85a3' },
-        splitLine: { lineStyle: { color: '#eaf1f8' } },
+        nameTextStyle: { color: '#9aaac0' },
+        axisLabel: { color: '#9aaac0' },
+        splitLine: { lineStyle: { color: '#29364b' } },
       },
       graphic: hasData
         ? []
@@ -463,7 +464,7 @@ function renderChart() {
               top: 'middle',
               style: {
                 text: '暂无预测数据，请先上传预测结果 CSV',
-                fill: '#8da5bf',
+                fill: '#7dd3fc',
                 fontSize: 16,
               },
             },
@@ -485,6 +486,8 @@ onBeforeUnmount(() => {
   chart?.dispose()
   chart = null
 })
+
+useChartResize([chartRef], () => [chart])
 </script>
 
 <template>
@@ -757,8 +760,8 @@ onBeforeUnmount(() => {
   gap: 24px;
   align-items: flex-start;
   padding: 28px;
-  border-radius: 24px;
-  background: linear-gradient(180deg, #ffffff 0%, #f4f9ff 100%);
+  border-radius: 12px;
+  background: var(--panel-bg);
   border: 1px solid var(--line-color);
   box-shadow: var(--shadow-soft);
 }
@@ -776,7 +779,7 @@ onBeforeUnmount(() => {
 
 .banner-copy h2 {
   margin: 16px 0 10px;
-  font-size: 34px;
+  font-size: 20px;
   color: var(--text-main);
 }
 
@@ -820,9 +823,9 @@ onBeforeUnmount(() => {
 .whatif-panel {
   margin-top: 16px;
   padding: 14px 16px;
-  border: 1px dashed var(--line-color, #d8e6f5);
+  border: 1px dashed var(--line-color, #29364b);
   border-radius: 12px;
-  background: #fafcff;
+  background: #162033;
 }
 
 .whatif-form {

@@ -1,8 +1,10 @@
 <script setup lang="ts">
+import { statusTone } from '@/domain/statusTone'
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { ElMessage } from 'element-plus'
-import * as echarts from 'echarts'
+import * as echarts from '@/charts/runtime'
+import { initChart, useChartResize } from '@/charts/theme'
 import { getModels, type ModelInfo } from '@/api/forecast'
 import { getReplaySources, getReplays, inspectReplay, createReplay, getReplay, controlReplay, replayReport,
   uploadEvaluation, type ReplaySource, type ReplayRequest, type ReplayInspection, type ReplaySession,
@@ -22,7 +24,7 @@ const availableSources = computed(() => sources.value.filter(s => s.processKey =
 const activeTask = computed(() => history.value.find(s => activeStates.has(s.status)))
 const isActive = computed(() => session.value && activeStates.has(session.value.status))
 const labels: Record<string, string> = { QUEUED: '准备中', RUNNING: '回放中', PAUSED: '已暂停', COMPLETED: '已完成', STOPPED: '已结束', FAILED: '失败', INTERRUPTED: '已中断' }
-const metric = (v: number | null | undefined) => v == null ? '—' : String(v)
+const metric = (v: number | null | undefined) => v == null ? '—' : v.toFixed(3)
 const predictions = computed(() => {
   const result = new Map<number, Prediction>()
   for (const e of events.value) {
@@ -82,7 +84,7 @@ async function start() {
 }
 function draw() {
   if (!chartEl.value) return
-  chart ??= echarts.init(chartEl.value)
+  chart ??= initChart(chartEl.value)
   const timeline = [...new Set([...events.value.map(e => e.time), ...predictions.value.map(p => p.forecastTime)])].sort()
   const actual = new Map(events.value.map(e => [e.time, e.actualValue]))
   const predicted = new Map(predictions.value.map(p => [p.forecastTime, p.predictedValue]))
@@ -93,8 +95,8 @@ function draw() {
     yAxis: { type: 'value', scale: true, name: '含水率（%）' },
     dataZoom: [{ type: 'inside' }, { type: 'slider', bottom: 12 }],
     series: [
-      { name: '已到达实际值', type: 'line', showSymbol: false, connectNulls: false, data: timeline.map(t => actual.get(t) ?? null), itemStyle: { color: '#2677c9' } },
-      { name: '未来预测值', type: 'line', showSymbol: false, connectNulls: false, data: timeline.map(t => predicted.get(t) ?? null), lineStyle: { type: 'dashed' }, itemStyle: { color: '#e49a27' } },
+      { name: '已到达实际值', type: 'line', showSymbol: false, connectNulls: false, data: timeline.map(t => actual.get(t) ?? null), itemStyle: { color: '#38bdf8' } },
+      { name: '未来预测值', type: 'line', showSymbol: false, connectNulls: false, data: timeline.map(t => predicted.get(t) ?? null), lineStyle: { type: 'dashed' }, itemStyle: { color: '#a78bfa' } },
     ],
   })
 }
@@ -178,6 +180,8 @@ onMounted(async () => {
   window.addEventListener('resize', resize)
 })
 onBeforeUnmount(() => { disposed = true; generation++; if (timer) window.clearTimeout(timer); chart?.dispose(); window.removeEventListener('resize', resize) })
+
+useChartResize([chartEl], () => [chart])
 </script>
 
 <template>
@@ -220,7 +224,7 @@ onBeforeUnmount(() => { disposed = true; generation++; if (timer) window.clearTi
     </el-card>
 
     <el-card v-if="session" shadow="never">
-      <template #header><div class="section-head"><strong>2. {{ session.processName }} · {{ session.batchNo }}</strong><el-tag>{{ labels[session.status] ?? session.status }}</el-tag></div></template>
+      <template #header><div class="section-head"><strong>2. {{ session.processName }} · {{ session.batchNo }}</strong><el-tag :type="statusTone(session.status)">{{ labels[session.status] ?? session.status }}</el-tag></div></template>
       <div class="session-meta"><span>{{ session.algo.toUpperCase() }} · {{ session.modelVersion }} · 提前 {{ session.horizonSeconds }} 秒</span><span>{{ session.speed }}× 回放</span><span>{{ session.exposureLabel }}</span></div>
       <el-progress :percentage="session.progressPct" />
       <div class="section-head"><p>{{ session.currentTime ?? '等待首个采样点' }} · {{ session.status === 'PAUSED' ? '已暂停' : session.stage }}</p>
@@ -259,7 +263,7 @@ onBeforeUnmount(() => { disposed = true; generation++; if (timer) window.clearTi
         <el-table-column prop="batchNo" label="批次" min-width="180" />
         <el-table-column prop="modelVersion" label="模型版本" min-width="150" />
         <el-table-column label="时域" width="85"><template #default="{ row }">{{ row.horizonSeconds }} 秒</template></el-table-column>
-        <el-table-column label="状态" width="100"><template #default="{ row }">{{ labels[row.status] }}</template></el-table-column>
+        <el-table-column label="状态" width="100"><template #default="{ row }"><el-tag :type="statusTone(row.status)">{{ labels[row.status] }}</el-tag></template></el-table-column>
         <el-table-column label="MAE" width="100"><template #default="{ row }">{{ metric(row.metrics.mae) }}</template></el-table-column>
         <el-table-column label="操作" width="155"><template #default="{ row }"><el-button link type="primary" @click="selectSession(row.id)">查看</el-button><el-button link @click="download(row.id)">CSV</el-button></template></el-table-column>
       </el-table>
@@ -269,18 +273,18 @@ onBeforeUnmount(() => { disposed = true; generation++; if (timer) window.clearTi
 
 <style scoped>
 .realtime-page { display: grid; gap: 20px; }
-.replay-banner { display: flex; justify-content: space-between; align-items: flex-start; gap: 20px; padding: 28px; background: linear-gradient(120deg,#edf5ff,#f4faf7); border: 1px solid var(--line-color); border-radius: 20px; }
-.replay-banner h2 { font-size: 28px; margin: 14px 0 10px; color: #244c7a; }
+.replay-banner { display: flex; justify-content: space-between; align-items: flex-start; gap: 20px; padding: 28px; background: var(--panel-bg); border: 1px solid var(--line-color); border-radius: 20px; }
+.replay-banner h2 { font-size: 20px; margin: 8px 0; color: var(--text-main); }
 .replay-banner p,.helper { color: var(--text-secondary); line-height: 1.7; }
 .replay-form { display: grid; grid-template-columns: 1.5fr 1fr auto; gap: 18px; }
 .replay-form :deep(.el-select) { width: 100%; }
 .actions,.session-meta { display: flex; align-items: center; flex-wrap: wrap; gap: 12px; }
-.upload-button { display: inline-flex; align-items: center; border: 1px solid #9abce0; border-radius: 5px; padding: 7px 14px; color: #2469ac; cursor: pointer; font-size: 14px; }
+.upload-button { display: inline-flex; align-items: center; border: 1px solid #7dd3fc; border-radius: 5px; padding: 7px 14px; color: #9aaac0; cursor: pointer; font-size: 14px; }
 .upload-button input { display: none; }
 .inspection { margin-top: 18px; }.section-head { display: flex; justify-content: space-between; align-items: center; gap: 12px; flex-wrap: wrap; }
 .session-meta { color: var(--text-secondary); margin-bottom: 20px; font-size: 13px; }
 .metrics { display: grid; grid-template-columns: repeat(5,1fr); gap: 14px; margin: 18px 0; }
-.metrics > div { border-radius: 12px; background: #f2f7fc; padding: 16px; }.metrics span { color: #637990; font-size: 13px; }.metrics strong { display: block; font-size: 25px; margin-top: 8px; color: #245986; }
+.metrics > div { border-radius: 12px; background: var(--panel-soft); padding: 16px; }.metrics span { color: #9aaac0; font-size: 13px; }.metrics strong { display: block; font-size: 25px; margin-top: 8px; color: var(--text-main); }
 .replay-chart { height: 410px; width: 100%; }
 @media(max-width:1100px) { .replay-form { grid-template-columns: 1fr; }.metrics { grid-template-columns: repeat(2,1fr); }.replay-banner { flex-direction: column; } }
 </style>

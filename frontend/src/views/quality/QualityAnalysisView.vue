@@ -8,7 +8,8 @@
  * 3. 展示批次级质量明细表。
  * 开发者：czd
  */
-import * as echarts from 'echarts'
+import * as echarts from '@/charts/runtime'
+import { initChart, useChartResize } from '@/charts/theme'
 import { ElMessage } from 'element-plus'
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import {
@@ -113,42 +114,43 @@ function renderCharts() {
 
 function renderLevelChart() {
   if (!levelChartRef.value) return
-  levelChart ??= echarts.init(levelChartRef.value)
+  levelChart ??= initChart(levelChartRef.value)
   const levelStats = qualityAnalysis.value?.qualityLevelStatistics ?? []
 
   levelChart.setOption({
-    color: ['#6ba7ea', '#8fc3f5'],
+    color: ['#7dd3fc', '#7dd3fc'],
     tooltip: {
       trigger: 'axis',
-      backgroundColor: 'rgba(255,255,255,0.96)',
-      borderColor: '#d8e6f5',
-      textStyle: { color: '#36506e' },
+      backgroundColor: '#1c293e',
+      borderColor: '#29364b',
+      textStyle: { color: '#9aaac0' },
     },
     legend: {
+      type: 'scroll',
       top: 0,
       data: ['平均均值', '平均波动'],
-      textStyle: { color: '#5f7c9d' },
+      textStyle: { color: '#9aaac0' },
     },
-    grid: { left: 44, right: 24, top: 52, bottom: 36 },
+    grid: { left: 12, right: 20, top: 52, bottom: 36, containLabel: true },
     xAxis: {
       type: 'category',
       data: levelStats.map((item) => `等级 ${item.qualityLevel}`),
-      axisLine: { lineStyle: { color: '#c9d9ea' } },
-      axisLabel: { color: '#6b85a3' },
+      axisLine: { lineStyle: { color: '#29364b' } },
+      axisLabel: { color: '#9aaac0' },
     },
     yAxis: [
       {
         type: 'value',
         name: '平均均值',
-        nameTextStyle: { color: '#6b85a3' },
-        axisLabel: { color: '#6b85a3' },
-        splitLine: { lineStyle: { color: '#eaf1f8' } },
+        nameTextStyle: { color: '#9aaac0' },
+        axisLabel: { color: '#9aaac0' },
+        splitLine: { lineStyle: { color: '#29364b' } },
       },
       {
         type: 'value',
         name: '平均波动',
-        nameTextStyle: { color: '#6b85a3' },
-        axisLabel: { color: '#6b85a3' },
+        nameTextStyle: { color: '#9aaac0' },
+        axisLabel: { color: '#9aaac0' },
         splitLine: { show: false },
       },
     ],
@@ -161,8 +163,8 @@ function renderLevelChart() {
         itemStyle: {
           borderRadius: [10, 10, 0, 0],
           color: new echarts.graphic.LinearGradient(0, 0, 0, 1, [
-            { offset: 0, color: '#9bcbf7' },
-            { offset: 1, color: '#5b9ee6' },
+            { offset: 0, color: '#7dd3fc' },
+            { offset: 1, color: '#38bdf8' },
           ]),
         },
       },
@@ -173,8 +175,8 @@ function renderLevelChart() {
         smooth: true,
         symbolSize: 8,
         data: levelStats.map((item) => item.avgStdValue),
-        lineStyle: { width: 3, color: '#4a90e2' },
-        itemStyle: { color: '#4a90e2' },
+        lineStyle: { width: 3, color: '#a78bfa' },
+        itemStyle: { color: '#a78bfa' },
       },
     ],
   })
@@ -182,40 +184,41 @@ function renderLevelChart() {
 
 function renderBatchChart() {
   if (!batchChartRef.value) return
-  batchChart ??= echarts.init(batchChartRef.value)
+  batchChart ??= initChart(batchChartRef.value)
   const batchStats = qualityAnalysis.value?.batchStatistics ?? []
 
   batchChart.setOption({
-    color: ['#5b9ee6', '#78aeea'],
+    color: ['#38bdf8', '#a78bfa'],
     tooltip: {
       trigger: 'axis',
-      backgroundColor: 'rgba(255,255,255,0.96)',
-      borderColor: '#d8e6f5',
-      textStyle: { color: '#36506e' },
+      backgroundColor: '#1c293e',
+      borderColor: '#29364b',
+      textStyle: { color: '#9aaac0' },
     },
     legend: {
+      type: 'scroll',
       top: 0,
       data: ['缺失率', '统计异常率'],
-      textStyle: { color: '#5f7c9d' },
+      textStyle: { color: '#9aaac0' },
     },
     grid: { left: 44, right: 24, top: 52, bottom: 56 },
     xAxis: {
       type: 'category',
       data: batchStats.map((item) => item.batchCode),
-      axisLine: { lineStyle: { color: '#c9d9ea' } },
+      axisLine: { lineStyle: { color: '#29364b' } },
       axisLabel: {
-        color: '#6b85a3',
+        color: '#9aaac0',
         rotate: 18,
       },
     },
     yAxis: {
       type: 'value',
       axisLabel: {
-        color: '#6b85a3',
+        color: '#9aaac0',
         // 缺失率/异常率普遍在 0~2% 区间，四舍五入到整数会让所有刻度都变成 0%
         formatter: (value: number) => `${(value * 100).toFixed(1)}%`,
       },
-      splitLine: { lineStyle: { color: '#eaf1f8' } },
+      splitLine: { lineStyle: { color: '#29364b' } },
     },
     series: [
       {
@@ -239,8 +242,8 @@ function renderBatchChart() {
         itemStyle: {
           borderRadius: [8, 8, 0, 0],
           color: new echarts.graphic.LinearGradient(0, 0, 0, 1, [
-            { offset: 0, color: '#b7d8f7' },
-            { offset: 1, color: '#78aeea' },
+            { offset: 0, color: '#29364b' },
+            { offset: 1, color: '#a78bfa' },
           ]),
         },
       },
@@ -291,6 +294,8 @@ onBeforeUnmount(() => {
   batchChart?.dispose()
   batchChart = null
 })
+
+useChartResize([levelChartRef, batchChartRef], () => [levelChart, batchChart])
 </script>
 
 <template>
@@ -364,8 +369,12 @@ onBeforeUnmount(() => {
             <el-tag :type="qualityTagType(row.qualityLevel)" effect="light">等级 {{ row.qualityLevel }}</el-tag>
           </template>
         </el-table-column>
-        <el-table-column prop="meanValue" label="均值" />
-        <el-table-column prop="stdValue" label="标准差" />
+        <el-table-column label="均值" min-width="100">
+          <template #default="{ row }">{{ row.meanValue == null ? '—' : Number(row.meanValue).toFixed(3) }}</template>
+        </el-table-column>
+        <el-table-column label="标准差" min-width="100">
+          <template #default="{ row }">{{ row.stdValue == null ? '—' : Number(row.stdValue).toFixed(3) }}</template>
+        </el-table-column>
         <el-table-column label="缺失率">
           <template #default="{ row }">{{ formatPercent(row.missingRate) }}</template>
         </el-table-column>
@@ -393,11 +402,11 @@ onBeforeUnmount(() => {
 
 .hero-card {
   display: grid;
-  grid-template-columns: 1.1fr 1fr;
+  grid-template-columns: minmax(0,1.1fr) minmax(0,1fr);
   gap: 20px;
   padding: 26px;
-  border-radius: 24px;
-  background: linear-gradient(180deg, #ffffff 0%, #f3f9ff 100%);
+  border-radius: 12px;
+  background: var(--panel-bg);
   border: 1px solid var(--line-color);
   box-shadow: var(--shadow-soft);
 }
@@ -415,7 +424,7 @@ onBeforeUnmount(() => {
 
 .hero-copy h2 {
   margin: 18px 0 12px;
-  font-size: 30px;
+  font-size: 20px;
   color: var(--text-main);
 }
 
@@ -432,9 +441,9 @@ onBeforeUnmount(() => {
 
 .level-card {
   padding: 18px;
-  border-radius: 18px;
+  border-radius: 10px;
   border: 1px solid var(--line-color);
-  background: rgba(255, 255, 255, 0.92);
+  background: var(--panel-soft);
 }
 
 .level-header {
@@ -465,9 +474,9 @@ onBeforeUnmount(() => {
   display: grid;
   gap: 10px;
   padding: 18px;
-  border-radius: 18px;
+  border-radius: 10px;
   border: 1px solid var(--line-color);
-  background: #ffffff;
+  background: #162033;
   box-shadow: var(--shadow-soft);
 }
 

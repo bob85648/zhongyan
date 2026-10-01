@@ -199,7 +199,7 @@ onMounted(() => {
 
 <style scoped>
 .interstage-page { display: grid; gap: 20px; }
-.intro-panel { display: flex; align-items: flex-start; justify-content: space-between; gap: 20px; padding: 24px 28px; border: 1px solid var(--line-color); border-radius: 16px; background: linear-gradient(115deg, #eaf3ff, #fff); }
+.intro-panel { display: flex; align-items: flex-start; justify-content: space-between; gap: 20px; padding: 24px 28px; border: 1px solid var(--line-color); border-radius: 16px; background: var(--panel-bg); }
 .intro-panel h2 { margin: 4px 0 8px; font-size: 23px; color: var(--text-main); }
 .intro-panel p { margin: 0; color: var(--text-secondary); line-height: 1.6; }
 .intro-panel .eyebrow { color: var(--primary-color); font-size: 13px; font-weight: 700; }
@@ -223,7 +223,7 @@ onMounted(() => {
 .measure-group h3 small { color: var(--text-secondary); font-size: 11px; font-weight: 400; }
 .data-option { display: flex; align-items: flex-start; gap: 8px; width: 100%; margin: 9px 0; padding: 0; border: 0; background: transparent; color: var(--text-secondary); font: inherit; font-size: 13px; line-height: 1.5; text-align: left; cursor: pointer; }
 .data-option:focus-visible { outline: 2px solid var(--primary-color); outline-offset: 2px; }
-.option-check { display: inline-flex; flex: none; align-items: center; justify-content: center; width: 14px; height: 14px; margin-top: 2px; border: 1px solid #9aabc0; border-radius: 3px; color: #fff; font-size: 11px; line-height: 1; }
+.option-check { display: inline-flex; flex: none; align-items: center; justify-content: center; width: 14px; height: 14px; margin-top: 2px; border: 1px solid #7dd3fc; border-radius: 3px; color: #162033; font-size: 11px; line-height: 1; }
 .data-option[aria-pressed="true"] .option-check { border-color: var(--primary-color); background: var(--primary-color); }
 .model-section { padding: 4px 0 18px; border-bottom: 1px solid var(--line-color); }
 .model-section + .model-section { padding-top: 18px; }

@@ -9,7 +9,8 @@
  * 2. 完整性得分 = 100 × (1−缺失率) × (1−统计异常率)，口径与质量分析一致（3σ）。
  * 开发者：czd
  */
-import * as echarts from 'echarts'
+import * as echarts from '@/charts/runtime'
+import { initChart, useChartResize } from '@/charts/theme'
 import { ElMessage } from 'element-plus'
 import { computed, nextTick, onBeforeUnmount, onMounted, ref } from 'vue'
 import { getGovernanceOverview, type GovernanceOverview } from '@/api/governance'
@@ -100,32 +101,32 @@ function renderCharts() {
 
 function renderScoreChart() {
   if (!scoreChartRef.value) return
-  scoreChart ??= echarts.init(scoreChartRef.value)
+  scoreChart ??= initChart(scoreChartRef.value)
   const rows = overview.value?.processRows ?? []
   scoreChart.setOption(
     {
       tooltip: {
         trigger: 'axis',
-        backgroundColor: 'rgba(255,255,255,0.96)',
-        borderColor: '#d8e6f5',
-        textStyle: { color: '#36506e' },
+        backgroundColor: '#1c293e',
+        borderColor: '#29364b',
+        textStyle: { color: '#9aaac0' },
         valueFormatter: (value: unknown) => (value === null ? '暂无数据' : `${value} 分`),
       },
       grid: { left: 48, right: 20, top: 36, bottom: 36 },
       xAxis: {
         type: 'category',
         data: rows.map((row) => row.processName),
-        axisLine: { lineStyle: { color: '#c9d9ea' } },
-        axisLabel: { color: '#6b85a3' },
+        axisLine: { lineStyle: { color: '#29364b' } },
+        axisLabel: { color: '#9aaac0' },
       },
       yAxis: {
         type: 'value',
         min: 0,
         max: 100,
         name: '得分',
-        nameTextStyle: { color: '#6b85a3' },
-        axisLabel: { color: '#6b85a3' },
-        splitLine: { lineStyle: { color: '#eaf1f8' } },
+        nameTextStyle: { color: '#9aaac0' },
+        axisLabel: { color: '#9aaac0' },
+        splitLine: { lineStyle: { color: '#29364b' } },
       },
       series: [
         {
@@ -136,11 +137,11 @@ function renderScoreChart() {
           itemStyle: {
             borderRadius: [8, 8, 0, 0],
             color: new echarts.graphic.LinearGradient(0, 0, 0, 1, [
-              { offset: 0, color: '#8fc3f5' },
-              { offset: 1, color: '#5b9ee6' },
+              { offset: 0, color: '#7dd3fc' },
+              { offset: 1, color: '#38bdf8' },
             ]),
           },
-          label: { show: true, position: 'top', color: '#36506e' },
+          label: { show: true, position: 'top', color: '#9aaac0' },
         },
       ],
     },
@@ -150,34 +151,34 @@ function renderScoreChart() {
 
 function renderRateChart() {
   if (!rateChartRef.value) return
-  rateChart ??= echarts.init(rateChartRef.value)
+  rateChart ??= initChart(rateChartRef.value)
   const rows = overview.value?.processRows ?? []
   rateChart.setOption(
     {
-      color: ['#5b9ee6', '#e8a23d'],
+      color: ['#38bdf8', '#fbbf24'],
       tooltip: {
         trigger: 'axis',
-        backgroundColor: 'rgba(255,255,255,0.96)',
-        borderColor: '#d8e6f5',
-        textStyle: { color: '#36506e' },
+        backgroundColor: '#1c293e',
+        borderColor: '#29364b',
+        textStyle: { color: '#9aaac0' },
         valueFormatter: (value: unknown) =>
           value === null || value === undefined ? '暂无数据' : `${((value as number) * 100).toFixed(2)}%`,
       },
-      legend: { top: 0, textStyle: { color: '#5f7c9d' } },
+      legend: { type: 'scroll', top: 0, textStyle: { color: '#9aaac0' } },
       grid: { left: 56, right: 20, top: 40, bottom: 36 },
       xAxis: {
         type: 'category',
         data: rows.map((row) => row.processName),
-        axisLine: { lineStyle: { color: '#c9d9ea' } },
-        axisLabel: { color: '#6b85a3' },
+        axisLine: { lineStyle: { color: '#29364b' } },
+        axisLabel: { color: '#9aaac0' },
       },
       yAxis: {
         type: 'value',
         axisLabel: {
-          color: '#6b85a3',
+          color: '#9aaac0',
           formatter: (value: number) => `${(value * 100).toFixed(1)}%`,
         },
-        splitLine: { lineStyle: { color: '#eaf1f8' } },
+        splitLine: { lineStyle: { color: '#29364b' } },
       },
       series: [
         { name: '缺失率', type: 'bar', barMaxWidth: 28, data: rows.map((row) => row.missingRate) },
@@ -205,6 +206,8 @@ onBeforeUnmount(() => {
   rateChart?.dispose()
   rateChart = null
 })
+
+useChartResize([scoreChartRef, rateChartRef], () => [scoreChart, rateChart])
 </script>
 
 <template>
@@ -308,8 +311,8 @@ onBeforeUnmount(() => {
   gap: 24px;
   align-items: flex-start;
   padding: 28px;
-  border-radius: 24px;
-  background: linear-gradient(180deg, #ffffff 0%, #f4f9ff 100%);
+  border-radius: 12px;
+  background: var(--panel-bg);
   border: 1px solid var(--line-color);
   box-shadow: var(--shadow-soft);
 }
@@ -327,7 +330,7 @@ onBeforeUnmount(() => {
 
 .banner-copy h2 {
   margin: 16px 0 10px;
-  font-size: 34px;
+  font-size: 20px;
   color: var(--text-main);
 }
 
@@ -341,9 +344,9 @@ onBeforeUnmount(() => {
 .banner-score {
   min-width: 220px;
   padding: 18px 22px;
-  border-radius: 18px;
+  border-radius: 10px;
   border: 1px solid var(--line-color);
-  background: #ffffff;
+  background: #162033;
   display: grid;
   gap: 6px;
 }
@@ -354,8 +357,8 @@ onBeforeUnmount(() => {
 }
 
 .banner-score strong {
-  font-size: 34px;
-  color: #2f9d61;
+  font-size: 20px;
+  color: #4ade80;
 }
 
 .banner-score small {
@@ -384,19 +387,19 @@ onBeforeUnmount(() => {
 }
 
 .metric-value.tone-green {
-  color: #2f9d61;
+  color: #4ade80;
 }
 
 .metric-value.tone-orange {
-  color: #d98324;
+  color: #fbbf24;
 }
 
 .metric-value.tone-red {
-  color: #d1495b;
+  color: #fb7185;
 }
 
 .metric-value.tone-blue {
-  color: #3577c2;
+  color: #9aaac0;
 }
 
 .metric-helper {

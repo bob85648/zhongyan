@@ -178,8 +178,8 @@ const layout = computed(() => {
       >
         <defs>
           <linearGradient id="fishboneHead" x1="0" y1="0" x2="0" y2="1">
-            <stop offset="0%" stop-color="#78b0ee" />
-            <stop offset="100%" stop-color="#4a90e2" />
+            <stop offset="0%" stop-color="#7dd3fc" />
+            <stop offset="100%" stop-color="#38bdf8" />
           </linearGradient>
         </defs>
 
@@ -299,27 +299,27 @@ const layout = computed(() => {
 }
 
 .spine {
-  stroke: #4a6f99;
+  stroke: #9aaac0;
   stroke-width: 2.2;
 }
 
 .spine-arrow {
-  fill: #4a6f99;
+  fill: #9aaac0;
 }
 
 .head-box {
   fill: url(#fishboneHead);
-  stroke: #4a90e2;
+  stroke: #38bdf8;
 }
 
 .head-text {
-  fill: #ffffff;
+  fill: #162033;
   font-size: 16px;
   font-weight: 700;
 }
 
 .bone {
-  stroke: #7ba0c6;
+  stroke: #7dd3fc;
   stroke-width: 1.5;
 }
 
@@ -328,11 +328,11 @@ const layout = computed(() => {
 }
 
 .row-line-equipment {
-  stroke: #b6cde5;
+  stroke: #7dd3fc;
 }
 
 .row-line-indicator {
-  stroke: #b2d9c6;
+  stroke: #163a2e;
 }
 
 .row-text {
@@ -340,11 +340,11 @@ const layout = computed(() => {
 }
 
 .row-text-equipment {
-  fill: #4c6b8e;
+  fill: #9aaac0;
 }
 
 .row-text-indicator {
-  fill: #2f5f4a;
+  fill: #4ade80;
 }
 
 .label-box {
@@ -352,13 +352,13 @@ const layout = computed(() => {
 }
 
 .label-box-equipment {
-  fill: #eaf3ff;
-  stroke: #bcd8f6;
+  fill: #162033;
+  stroke: #29364b;
 }
 
 .label-box-indicator {
-  fill: #e6f6ef;
-  stroke: #b7e0cd;
+  fill: #162033;
+  stroke: #163a2e;
 }
 
 .label-text {
@@ -367,22 +367,22 @@ const layout = computed(() => {
 }
 
 .label-text-equipment {
-  fill: #3f7fc4;
+  fill: #9aaac0;
 }
 
 .label-text-indicator {
-  fill: #2f7a5b;
+  fill: #4ade80;
 }
 
 .name-box {
-  fill: #ffffff;
-  stroke: #cddff0;
+  fill: #162033;
+  stroke: #29364b;
   stroke-width: 1;
 }
 
 .name-text {
   font-size: 13.5px;
   font-weight: 700;
-  fill: #1f365c;
+  fill: var(--text-main);
 }
 </style>

@@ -1,5 +1,7 @@
 <script setup lang="ts">
-import * as echarts from 'echarts'
+import { statusTone } from '@/domain/statusTone'
+import * as echarts from '@/charts/runtime'
+import { initChart, useChartResize } from '@/charts/theme'
 import { ElMessage } from 'element-plus'
 import { computed, nextTick, onBeforeUnmount, onMounted, ref } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
@@ -197,7 +199,7 @@ async function runPreview() {
   try {
     previewData.value = (await previewModel(previewModelRow.value, previewBatch.value)).data
     await nextTick()
-    previewChart ??= echarts.init(previewChartRef.value!)
+    previewChart ??= initChart(previewChartRef.value!)
     previewChart.setOption({
       tooltip: { trigger: 'axis' }, legend: { data: ['实际值', '预测值'] },
       grid: { left: 55, right: 24, top: 42, bottom: 55 },
@@ -220,6 +222,8 @@ function statusLabel(status: string) {
 
 onMounted(() => void refresh())
 onBeforeUnmount(() => { if (pollTimer) window.clearInterval(pollTimer); previewChart?.dispose() })
+
+useChartResize([previewChartRef], () => [previewChart])
 </script>
 
 <template>
@@ -248,7 +252,7 @@ onBeforeUnmount(() => { if (pollTimer) window.clearInterval(pollTimer); previewC
         <p class="helper">快速比较使用最多 3 个留出批次、深度模型每折 6 轮；所有算法使用相同测试批次、时间点和预测目标。</p>
 
         <el-card v-if="currentExperiment" shadow="never" class="progress-card">
-          <template #header><div class="card-head"><span>{{ currentExperiment.processName }} · 提前 {{ currentExperiment.horizonSeconds }} 秒</span><el-tag>{{ statusLabel(currentExperiment.status) }}</el-tag></div></template>
+          <template #header><div class="card-head"><span>{{ currentExperiment.processName }} · 提前 {{ currentExperiment.horizonSeconds }} 秒</span><el-tag :type="statusTone(currentExperiment.status)">{{ statusLabel(currentExperiment.status) }}</el-tag></div></template>
           <el-progress :percentage="Math.round(currentExperiment.progressPct || 0)" />
           <div class="progress-detail"><span>阶段：{{ currentExperiment.stage }}</span>
             <span v-if="displayAlgorithm(currentExperiment)">算法：{{ algorithmName(displayAlgorithm(currentExperiment)) }}</span>
@@ -300,7 +304,7 @@ onBeforeUnmount(() => { if (pollTimer) window.clearInterval(pollTimer); previewC
       <el-tab-pane label="实验记录" name="history">
         <el-table :data="experiments" stripe empty-text="暂无实验记录"><el-table-column prop="createdAt" label="创建时间" width="170" />
           <el-table-column prop="processName" label="工序" width="120" /><el-table-column label="时域" width="100"><template #default="{ row }">{{ row.horizonSeconds }} 秒</template></el-table-column>
-          <el-table-column label="状态" width="130"><template #default="{ row }"><el-tag>{{ statusLabel(row.status) }}</el-tag></template></el-table-column>
+          <el-table-column label="状态" width="130"><template #default="{ row }"><el-tag :type="statusTone(row.status)">{{ statusLabel(row.status) }}</el-tag></template></el-table-column>
           <el-table-column prop="stage" label="说明" min-width="220" /><el-table-column label="操作" width="250" fixed="right"><template #default="{ row }">
             <el-button link type="primary" @click="viewExperiment(row)">查看</el-button><el-button link @click="downloadReport(row, 'json')">JSON</el-button><el-button link @click="downloadReport(row, 'csv')">CSV</el-button>
           </template></el-table-column></el-table>
@@ -330,13 +334,13 @@ onBeforeUnmount(() => { if (pollTimer) window.clearInterval(pollTimer); previewC
 
 <style scoped>
 .model-page { display: grid; gap: 20px; }
-.page-banner { display: flex; justify-content: space-between; gap: 24px; align-items: flex-start; padding: 28px; border-radius: 24px; background: linear-gradient(180deg, #fff 0%, #f4f9ff 100%); border: 1px solid var(--line-color); box-shadow: var(--shadow-soft); }
+.page-banner { display: flex; justify-content: space-between; gap: 24px; align-items: flex-start; padding: 28px; border-radius: 12px; background: var(--panel-bg); border: 1px solid var(--line-color); box-shadow: var(--shadow-soft); }
 .banner-tag { display: inline-block; padding: 6px 14px; border-radius: 999px; background: var(--primary-soft); color: var(--primary-color); font-size: 12px; letter-spacing: .08em; }
-.page-banner h2 { margin: 16px 0 10px; font-size: 34px; color: var(--text-main); }
+.page-banner h2 { margin: 16px 0 10px; font-size: 20px; color: var(--text-main); }
 .page-banner p, .helper { color: var(--text-secondary); }
 .banner-actions, .experiment-form, .progress-detail, .progress-actions, .preview-form { display: flex; gap: 12px; flex-wrap: wrap; align-items: center; }
 .experiment-form { padding: 8px 0 4px; }.helper { margin: 10px 0 18px; }.progress-card { margin-bottom: 18px; }
 .card-head { display: flex; justify-content: space-between; align-items: center; }.progress-detail { margin: 14px 0; font-size: 13px; color: var(--text-secondary); }.progress-actions { margin-top: 14px; }.fold-detail { margin-top: 14px; }
-.positive { color: #17834b; font-weight: 600; }.negative { color: #c23b42; font-weight: 600; }.preview-form { margin: 18px 0; }.preview-chart { height: 430px; width: 100%; }
+.positive { color: #4ade80; font-weight: 600; }.negative { color: #fb7185; font-weight: 600; }.preview-form { margin: 18px 0; }.preview-chart { height: 430px; width: 100%; }
 @media (max-width: 900px) { .page-banner { flex-direction: column; } }
 </style>

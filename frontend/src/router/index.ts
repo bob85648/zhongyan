@@ -9,17 +9,17 @@
  * 开发者：czd
  */
 import { createRouter, createWebHistory } from 'vue-router'
-import BatchAnalysisView from '@/views/batches/BatchAnalysisView.vue'
-import DataGovernanceView from '@/views/governance/DataGovernanceView.vue'
-import ForecastAnalysisView from '@/views/forecast/ForecastAnalysisView.vue'
-import HomeView from '@/views/home/HomeView.vue'
-import ImportView from '@/views/imports/ImportView.vue'
-import InterstageControlView from '@/views/interstage/InterstageControlView.vue'
+const BatchAnalysisView = () => import('@/views/batches/BatchAnalysisView.vue')
+const DataGovernanceView = () => import('@/views/governance/DataGovernanceView.vue')
+const ForecastAnalysisView = () => import('@/views/forecast/ForecastAnalysisView.vue')
+const HomeView = () => import('@/views/home/HomeView.vue')
+const ImportView = () => import('@/views/imports/ImportView.vue')
+const InterstageControlView = () => import('@/views/interstage/InterstageControlView.vue')
 import LayoutView from '@/views/layout/LayoutView.vue'
-import ModelManagementView from '@/views/models/ModelManagementView.vue'
-import RealtimePredictionView from '@/views/forecast/RealtimePredictionView.vue'
-import ProcessManagementView from '@/views/processes/ProcessManagementView.vue'
-import QualityAnalysisView from '@/views/quality/QualityAnalysisView.vue'
+const ModelManagementView = () => import('@/views/models/ModelManagementView.vue')
+const RealtimePredictionView = () => import('@/views/forecast/RealtimePredictionView.vue')
+const ProcessManagementView = () => import('@/views/processes/ProcessManagementView.vue')
+const QualityAnalysisView = () => import('@/views/quality/QualityAnalysisView.vue')
 
 const router = createRouter({
   history: createWebHistory(),

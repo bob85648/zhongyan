@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { statusTone } from '@/domain/statusTone'
 /**
  * 文件说明：ImportView
  * 文件业务说明：导入任务页面，负责选择工序、上传历史 Excel 文件并展示导入任务结果，
@@ -119,7 +120,7 @@ onMounted(() => {
         <el-table-column prop="processName" label="工序" min-width="140" />
         <el-table-column prop="fileName" label="文件名" min-width="200" />
         <el-table-column prop="generatedBatchCode" label="生成批次" min-width="180" />
-        <el-table-column prop="status" label="状态" width="100" />
+        <el-table-column label="状态" width="100"><template #default="{ row }"><el-tag :type="statusTone(row.status)">{{ row.status }}</el-tag></template></el-table-column>
         <el-table-column prop="successRows" label="成功行数" width="110" />
         <el-table-column prop="failedRows" label="失败行数" width="110" />
         <el-table-column prop="createdAt" label="创建时间" min-width="170" />
@@ -137,7 +138,7 @@ onMounted(() => {
 
 .upload-grid {
   display: grid;
-  grid-template-columns: 1.2fr 1fr;
+  grid-template-columns: minmax(0,1.2fr) minmax(0,1fr);
   gap: 20px;
 }
 
@@ -149,9 +150,9 @@ onMounted(() => {
 .file-picker {
   display: block;
   padding: 16px;
-  border: 1px dashed #9cc2ec;
+  border: 1px dashed #7dd3fc;
   border-radius: 14px;
-  background: #f7fbff;
+  background: #162033;
   color: var(--text-main);
   cursor: pointer;
 }

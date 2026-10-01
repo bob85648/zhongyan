@@ -264,8 +264,8 @@ onMounted(() => {
   gap: 24px;
   align-items: flex-start;
   padding: 28px;
-  border-radius: 24px;
-  background: linear-gradient(180deg, #ffffff 0%, #f4f9ff 100%);
+  border-radius: 12px;
+  background: var(--panel-bg);
   border: 1px solid var(--line-color);
   box-shadow: var(--shadow-soft);
 }
@@ -283,7 +283,7 @@ onMounted(() => {
 
 .banner-copy h2 {
   margin: 16px 0 10px;
-  font-size: 34px;
+  font-size: 20px;
   color: var(--text-main);
 }
 
@@ -301,7 +301,7 @@ onMounted(() => {
 
 .toolbar-grid {
   display: grid;
-  grid-template-columns: 1.2fr 1fr 1fr 1.2fr;
+  grid-template-columns: minmax(0,1.2fr) minmax(0,1fr) 1fr 1.2fr;
   gap: 14px;
 }
 
@@ -353,7 +353,7 @@ onMounted(() => {
   padding: 16px 18px;
   border-radius: 16px;
   border: 1px solid var(--line-color);
-  background: #f9fbff;
+  background: #162033;
 }
 
 .overview-item span,

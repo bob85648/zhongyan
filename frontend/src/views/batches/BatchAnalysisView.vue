@@ -8,7 +8,8 @@
  * 3. 将批次分析页面保持为企业级的结构化展示方式，便于后续继续扩展质量分析能力。
  * 开发者：czd
  */
-import * as echarts from 'echarts'
+import * as echarts from '@/charts/runtime'
+import { initChart, useChartResize } from '@/charts/theme'
 import { ElMessage } from 'element-plus'
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import {
@@ -162,27 +163,28 @@ function renderTrendChart() {
     return
   }
 
-  trendChart ??= echarts.init(trendChartRef.value)
+  trendChart ??= initChart(trendChartRef.value)
   const hasData = trendPoints.value.length > 0
   const markPoints = trendPoints.value
     .filter((item) => item.statOutlier || item.physicalOutlier)
     .map((item) => ({
       coord: [item.collectTime, item.rawValue ?? 0],
       value: item.rawValue ?? '--',
-      itemStyle: { color: '#f08a8a' },
+      itemStyle: { color: '#fb7185' },
     }))
 
   trendChart.setOption({
-    color: ['#5a9ff5', '#8ec5ff'],
+    color: ['#7dd3fc', '#7dd3fc'],
     tooltip: {
       trigger: 'axis',
-      backgroundColor: 'rgba(255, 255, 255, 0.96)',
-      borderColor: '#d7e7fb',
-      textStyle: { color: '#35526e' },
+      backgroundColor: '#1c293e',
+      borderColor: '#29364b',
+      textStyle: { color: '#9aaac0' },
     },
     legend: {
+      type: 'scroll',
       top: 0,
-      textStyle: { color: '#5d7895' },
+      textStyle: { color: '#9aaac0' },
       data: ['原始值', '清洗值'],
     },
     grid: { left: 48, right: 24, top: 48, bottom: 42 },
@@ -190,13 +192,13 @@ function renderTrendChart() {
       type: 'category',
       data: trendPoints.value.map((item) => item.collectTime),
       boundaryGap: false,
-      axisLine: { lineStyle: { color: '#c9dced' } },
-      axisLabel: { color: '#6b86a3' },
+      axisLine: { lineStyle: { color: '#29364b' } },
+      axisLabel: { color: '#9aaac0' },
     },
     yAxis: {
       type: 'value',
-      axisLabel: { color: '#6b86a3' },
-      splitLine: { lineStyle: { color: '#e9f1fb' } },
+      axisLabel: { color: '#9aaac0' },
+      splitLine: { lineStyle: { color: '#29364b' } },
     },
     graphic: hasData
       ? []
@@ -207,7 +209,7 @@ function renderTrendChart() {
             top: 'middle',
             style: {
               text: '当前批次暂无可展示的趋势数据',
-              fill: '#8da5bf',
+              fill: '#7dd3fc',
               fontSize: 16,
             },
           },
@@ -283,6 +285,8 @@ onBeforeUnmount(() => {
   trendChart?.dispose()
   trendChart = null
 })
+
+useChartResize([trendChartRef], () => [trendChart])
 </script>
 
 <template>
@@ -391,7 +395,7 @@ onBeforeUnmount(() => {
 }
 
 .panel-card {
-  border: 1px solid #d9e8f7;
+  border: 1px solid #29364b;
 }
 
 .card-header {
@@ -429,9 +433,9 @@ onBeforeUnmount(() => {
   display: grid;
   gap: 10px;
   padding: 18px;
-  border-radius: 18px;
-  border: 1px solid #d8e7f8;
-  background: linear-gradient(180deg, #ffffff 0%, #f4f9ff 100%);
+  border-radius: 10px;
+  border: 1px solid #29364b;
+  background: var(--panel-bg);
   box-shadow: var(--shadow-soft);
 }
 
@@ -441,7 +445,7 @@ onBeforeUnmount(() => {
 }
 
 .summary-card strong {
-  color: #2f5f8f;
+  color: #9aaac0;
   font-size: 24px;
   line-height: 1.2;
 }
@@ -459,9 +463,9 @@ onBeforeUnmount(() => {
 }
 
 .light-tag {
-  border-color: #cfe3f8;
-  color: #4775a3;
-  background: #f4f9ff;
+  border-color: #29364b;
+  color: #9aaac0;
+  background: #162033;
 }
 
 @media (max-width: 1200px) {

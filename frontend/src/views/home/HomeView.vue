@@ -9,7 +9,8 @@
  * 3. 对无数据场景进行显式提示，确保首页分析结果对业务人员可理解、可判断。
  * 开发者：czd
  */
-import * as echarts from 'echarts'
+import * as echarts from '@/charts/runtime'
+import { initChart, useChartResize } from '@/charts/theme'
 import { ElMessage } from 'element-plus'
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import {
@@ -155,42 +156,43 @@ function renderComparisonChart() {
     return
   }
 
-  comparisonChart ??= echarts.init(comparisonChartRef.value)
+  comparisonChart ??= initChart(comparisonChartRef.value)
   const hasData = comparisonPoints.value.length > 0
 
   comparisonChart.setOption({
-    color: ['#78aeea', '#4a90e2'],
+    color: ['#a78bfa', '#38bdf8'],
     tooltip: {
       trigger: 'axis',
-      backgroundColor: 'rgba(255,255,255,0.96)',
-      borderColor: '#d8e6f5',
-      textStyle: { color: '#36506e' },
+      backgroundColor: '#1c293e',
+      borderColor: '#29364b',
+      textStyle: { color: '#9aaac0' },
     },
     legend: {
+      type: 'scroll',
       top: 0,
       data: ['均值', '标准差'],
-      textStyle: { color: '#5f7c9d' },
+      textStyle: { color: '#9aaac0' },
     },
-    grid: { left: 40, right: 20, top: 44, bottom: 40 },
+    grid: { left: 12, right: 20, top: 44, bottom: 40, containLabel: true },
     xAxis: {
       type: 'category',
       data: comparisonPoints.value.map((item) => item.batchCode),
-      axisLine: { lineStyle: { color: '#c9d9ea' } },
-      axisLabel: { color: '#6b85a3' },
+      axisLine: { lineStyle: { color: '#29364b' } },
+      axisLabel: { color: '#9aaac0' },
     },
     yAxis: [
       {
         type: 'value',
         name: '均值',
-        nameTextStyle: { color: '#6b85a3' },
-        axisLabel: { color: '#6b85a3' },
-        splitLine: { lineStyle: { color: '#eaf1f8' } },
+        nameTextStyle: { color: '#9aaac0' },
+        axisLabel: { color: '#9aaac0' },
+        splitLine: { lineStyle: { color: '#29364b' } },
       },
       {
         type: 'value',
         name: '标准差',
-        nameTextStyle: { color: '#6b85a3' },
-        axisLabel: { color: '#6b85a3' },
+        nameTextStyle: { color: '#9aaac0' },
+        axisLabel: { color: '#9aaac0' },
         splitLine: { show: false },
       },
     ],
@@ -203,7 +205,7 @@ function renderComparisonChart() {
             top: 'middle',
             style: {
               text: '当前数据类别暂无多批次对比结果',
-              fill: '#8da5bf',
+              fill: '#7dd3fc',
               fontSize: 16,
             },
           },
@@ -217,8 +219,8 @@ function renderComparisonChart() {
         itemStyle: {
           borderRadius: [10, 10, 0, 0],
           color: new echarts.graphic.LinearGradient(0, 0, 0, 1, [
-            { offset: 0, color: '#94c0f1' },
-            { offset: 1, color: '#5b9ee6' },
+            { offset: 0, color: '#7dd3fc' },
+            { offset: 1, color: '#38bdf8' },
           ]),
         },
       },
@@ -227,8 +229,8 @@ function renderComparisonChart() {
         type: 'line',
         yAxisIndex: 1,
         data: comparisonPoints.value.map((item) => item.stdValue),
-        lineStyle: { width: 3, color: '#4a90e2' },
-        itemStyle: { color: '#4a90e2' },
+        lineStyle: { width: 3, color: '#a78bfa' },
+        itemStyle: { color: '#a78bfa' },
         symbolSize: 7,
         smooth: true,
       },
@@ -267,14 +269,16 @@ onBeforeUnmount(() => {
   comparisonChart?.dispose()
   comparisonChart = null
 })
+
+useChartResize([comparisonChartRef], () => [comparisonChart])
 </script>
 
 <template>
   <div class="home-grid">
     <section class="hero-card">
       <div class="hero-copy">
-        <span class="hero-tag">PostgreSQL Ready</span>
-        <h2>烟草制造历史数据分析与可视化总览</h2>
+        <span class="hero-tag">历史数据总览</span>
+        <h2>生产数据概况</h2>
         <p>
           首页聚焦正式库历史数据的快速浏览与筛选分析，帮助业务人员从工序、批次和数据类别三个维度快速定位问题批次与关键指标。
         </p>
@@ -339,7 +343,7 @@ onBeforeUnmount(() => {
 
       <el-card shadow="hover" class="nav-card">
         <template #header>深入分析入口</template>
-        <p class="nav-tip">单批次趋势与异常点明细已统一收敛至「批次分析」页，避免两页重复。</p>
+        <p class="nav-tip">按批次、质量、预测和数据完整性继续查看分析结果。</p>
         <div class="nav-actions">
           <router-link to="/batches">
             <el-button type="primary" plain>批次分析：单批次趋势 / 异常明细</el-button>
@@ -393,11 +397,11 @@ onBeforeUnmount(() => {
 
 .hero-card {
   display: grid;
-  grid-template-columns: 1.4fr 1fr;
+  grid-template-columns: minmax(0,1.4fr) minmax(0,1fr);
   gap: 20px;
   padding: 28px;
-  border-radius: 24px;
-  background: linear-gradient(180deg, #ffffff 0%, #f3f9ff 100%);
+  border-radius: 12px;
+  background: var(--panel-bg);
   border: 1px solid var(--line-color);
   box-shadow: var(--shadow-soft);
 }
@@ -415,7 +419,7 @@ onBeforeUnmount(() => {
 
 .hero-copy h2 {
   margin: 18px 0 12px;
-  font-size: 34px;
+  font-size: 20px;
   color: var(--text-main);
 }
 
@@ -427,6 +431,7 @@ onBeforeUnmount(() => {
 
 .hero-metrics {
   display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 14px;
 }
 
@@ -434,8 +439,8 @@ onBeforeUnmount(() => {
   display: grid;
   gap: 10px;
   padding: 18px 20px;
-  border-radius: 18px;
-  background: #ffffff;
+  border-radius: 10px;
+  background: #162033;
   border: 1px solid var(--line-color);
 }
 
@@ -445,19 +450,20 @@ onBeforeUnmount(() => {
 }
 
 .metric-card strong {
-  font-size: 24px;
+  overflow-wrap: anywhere;
+  font-size: 18px;
   color: var(--text-main);
 }
 
 .stats-grid {
   display: grid;
-  grid-template-columns: 1.2fr 1fr;
+  grid-template-columns: minmax(0,1.2fr) minmax(0,1fr);
   gap: 20px;
 }
 
 .chart-grid {
   display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
+  grid-template-columns: minmax(0, 2fr) minmax(260px, 1fr);
   gap: 20px;
 }
 
