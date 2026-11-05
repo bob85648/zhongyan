@@ -30,7 +30,7 @@ const groups = [
 <template>
   <div class="layout-shell" :class="{ collapsed }">
     <aside class="layout-side desktop-side">
-      <div class="brand"><div class="brand-mark">水</div><div class="brand-copy"><strong>制丝水分稳态控制</strong><small>工业数据分析平台</small></div></div>
+      <div class="brand"><div class="brand-copy"><strong>制丝水分稳态控制</strong><small>工业数据分析平台</small></div></div>
       <nav aria-label="主导航" class="menu-list">
         <div v-for="group in groups" :key="group.label" class="menu-group">
           <div class="group-label">{{ group.label }}</div>
@@ -62,9 +62,8 @@ const groups = [
 .layout-shell { display: grid; grid-template-columns: 232px minmax(0,1fr); min-height: 100vh; transition: grid-template-columns .2s ease; }
 .layout-shell.collapsed { grid-template-columns: 76px minmax(0,1fr); }
 .layout-side { position: sticky; top: 0; display: flex; flex-direction: column; height: 100vh; overflow-y: auto; padding: 24px 16px 16px; background: #0f172a; border-right: 1px solid var(--line-color); }
-.brand { display: flex; gap: 12px; align-items: center; padding: 0 0 24px; border-bottom: 1px solid var(--line-color); white-space: nowrap; }
-.brand-mark { display: grid; place-items: center; width: 40px; height: 40px; flex-shrink: 0; border-radius: 10px; border: 1px solid #20516c; background: var(--primary-soft); color: var(--primary-color); font-size: 20px; font-weight: 700; }
-.brand-copy strong { font-size: 15px; }.brand-copy small { display: block; margin-top: 6px; color: var(--text-secondary); font-size: 11px; }
+.brand { display: flex; gap: 12px; align-items: center; padding: 0 0 24px; border-bottom: 1px solid var(--line-color); white-space: nowrap; font-size: 14px; font-weight: 500; }
+.brand-copy strong, .brand-copy small { font-size: inherit; font-weight: inherit; }.brand-copy small { display: block; margin-top: 6px; color: var(--text-secondary); }
 .menu-list { display: grid; gap: 24px; margin-top: 24px; }.menu-group { display: grid; gap: 6px; }.group-label { padding: 0 12px 6px; font-size: 11px; color: #8c9db5; letter-spacing: .08em; }
 .menu-item { display: flex; align-items: center; gap: 12px; min-height: 42px; padding: 10px 12px; border-radius: 8px; color: var(--text-secondary); white-space: nowrap; border: 1px solid transparent; transition: background .15s,color .15s; }
 .menu-item svg { width: 19px; height: 19px; flex-shrink: 0; }.menu-item:hover { background: #18253a; color: var(--text-main); }.menu-item.active { background: var(--primary-soft); border-color: #20516c; color: var(--primary-color); }

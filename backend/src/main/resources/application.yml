@@ -39,7 +39,7 @@ springdoc:
 
 app:
   system:
-    name: 武汉中烟历史数据分析系统
+    name: 湖北中烟历史数据分析系统
     version: 0.0.1
   business:
     process-id: 1
