@@ -8,9 +8,10 @@
  * 3. 展示批次级质量明细表。
  * 开发者：czd
  */
-import * as echarts from 'echarts'
+import * as echarts from '@/charts/runtime'
+import { initChart, useChartResize } from '@/charts/theme'
 import { ElMessage } from 'element-plus'
-import { computed, nextTick, onMounted, ref, watch } from 'vue'
+import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import {
   getProcesses,
   getQualityAnalysis,
@@ -27,6 +28,7 @@ const qualityAnalysis = ref<QualityAnalysis | null>(null)
 
 const selectedProcessId = ref<number>()
 const selectedVariableId = ref<string>()
+const loadingVariables = ref(false)
 
 const levelChartRef = ref<HTMLDivElement>()
 const batchChartRef = ref<HTMLDivElement>()
@@ -69,22 +71,38 @@ async function loadPage() {
 
 async function loadVariablesAndAnalysis(processId: number) {
   // 切换工序后先刷新指标列表，再默认加载第一项指标的正式库统计结果。
-  const variableResponse = await getVariables(processId)
-  variables.value = variableResponse.data
-  selectedVariableId.value = variables.value[0]?.id
-  if (selectedVariableId.value) {
-    await loadQualityAnalysis(processId, selectedVariableId.value)
-  } else {
-    qualityAnalysis.value = null
-    await nextTick()
-    renderCharts()
+  loadingVariables.value = true
+  try {
+    const variableResponse = await getVariables(processId)
+    // 后端按工序过滤是主防线；这里再按当前工序名称兜底，避免旧服务或历史脏数据
+    // 把其他工序的指标带入质量分析下拉框。
+    const processName = processes.value.find((item) => item.id === processId)?.processName?.trim()
+    variables.value = (variableResponse.data ?? []).filter(
+      (item) => !processName || item.variableName.includes(processName),
+    )
+    selectedVariableId.value = variables.value[0]?.id
+    if (selectedVariableId.value) {
+      await loadQualityAnalysis(processId, selectedVariableId.value)
+    } else {
+      qualityAnalysis.value = null
+      await nextTick()
+      renderCharts()
+    }
+  } finally {
+    loadingVariables.value = false
   }
 }
 
 async function loadQualityAnalysis(processId: number, variableId: string) {
   // 质量分析接口一次性返回摘要、分层和批次明细，前端只做展示与轻量格式化。
-  const response = await getQualityAnalysis(processId, variableId)
-  qualityAnalysis.value = response.data
+  // 失败时清空展示并提示真实原因，避免页面停留在上一次的旧数据上。
+  try {
+    const response = await getQualityAnalysis(processId, variableId)
+    qualityAnalysis.value = response.data
+  } catch (error) {
+    qualityAnalysis.value = null
+    ElMessage.warning(error instanceof Error ? error.message : '质量分析数据加载失败')
+  }
   await nextTick()
   renderCharts()
 }
@@ -96,42 +114,43 @@ function renderCharts() {
 
 function renderLevelChart() {
   if (!levelChartRef.value) return
-  levelChart ??= echarts.init(levelChartRef.value)
+  levelChart ??= initChart(levelChartRef.value)
   const levelStats = qualityAnalysis.value?.qualityLevelStatistics ?? []
 
   levelChart.setOption({
-    color: ['#6ba7ea', '#8fc3f5'],
+    color: ['#7dd3fc', '#7dd3fc'],
     tooltip: {
       trigger: 'axis',
-      backgroundColor: 'rgba(255,255,255,0.96)',
-      borderColor: '#d8e6f5',
-      textStyle: { color: '#36506e' },
+      backgroundColor: '#1c293e',
+      borderColor: '#29364b',
+      textStyle: { color: '#9aaac0' },
     },
     legend: {
+      type: 'scroll',
       top: 0,
       data: ['平均均值', '平均波动'],
-      textStyle: { color: '#5f7c9d' },
+      textStyle: { color: '#9aaac0' },
     },
-    grid: { left: 44, right: 24, top: 52, bottom: 36 },
+    grid: { left: 12, right: 20, top: 52, bottom: 36, containLabel: true },
     xAxis: {
       type: 'category',
       data: levelStats.map((item) => `等级 ${item.qualityLevel}`),
-      axisLine: { lineStyle: { color: '#c9d9ea' } },
-      axisLabel: { color: '#6b85a3' },
+      axisLine: { lineStyle: { color: '#29364b' } },
+      axisLabel: { color: '#9aaac0' },
     },
     yAxis: [
       {
         type: 'value',
         name: '平均均值',
-        nameTextStyle: { color: '#6b85a3' },
-        axisLabel: { color: '#6b85a3' },
-        splitLine: { lineStyle: { color: '#eaf1f8' } },
+        nameTextStyle: { color: '#9aaac0' },
+        axisLabel: { color: '#9aaac0' },
+        splitLine: { lineStyle: { color: '#29364b' } },
       },
       {
         type: 'value',
         name: '平均波动',
-        nameTextStyle: { color: '#6b85a3' },
-        axisLabel: { color: '#6b85a3' },
+        nameTextStyle: { color: '#9aaac0' },
+        axisLabel: { color: '#9aaac0' },
         splitLine: { show: false },
       },
     ],
@@ -144,8 +163,8 @@ function renderLevelChart() {
         itemStyle: {
           borderRadius: [10, 10, 0, 0],
           color: new echarts.graphic.LinearGradient(0, 0, 0, 1, [
-            { offset: 0, color: '#9bcbf7' },
-            { offset: 1, color: '#5b9ee6' },
+            { offset: 0, color: '#7dd3fc' },
+            { offset: 1, color: '#38bdf8' },
           ]),
         },
       },
@@ -156,8 +175,8 @@ function renderLevelChart() {
         smooth: true,
         symbolSize: 8,
         data: levelStats.map((item) => item.avgStdValue),
-        lineStyle: { width: 3, color: '#4a90e2' },
-        itemStyle: { color: '#4a90e2' },
+        lineStyle: { width: 3, color: '#a78bfa' },
+        itemStyle: { color: '#a78bfa' },
       },
     ],
   })
@@ -165,39 +184,41 @@ function renderLevelChart() {
 
 function renderBatchChart() {
   if (!batchChartRef.value) return
-  batchChart ??= echarts.init(batchChartRef.value)
+  batchChart ??= initChart(batchChartRef.value)
   const batchStats = qualityAnalysis.value?.batchStatistics ?? []
 
   batchChart.setOption({
-    color: ['#5b9ee6', '#78aeea'],
+    color: ['#38bdf8', '#a78bfa'],
     tooltip: {
       trigger: 'axis',
-      backgroundColor: 'rgba(255,255,255,0.96)',
-      borderColor: '#d8e6f5',
-      textStyle: { color: '#36506e' },
+      backgroundColor: '#1c293e',
+      borderColor: '#29364b',
+      textStyle: { color: '#9aaac0' },
     },
     legend: {
+      type: 'scroll',
       top: 0,
       data: ['缺失率', '统计异常率'],
-      textStyle: { color: '#5f7c9d' },
+      textStyle: { color: '#9aaac0' },
     },
     grid: { left: 44, right: 24, top: 52, bottom: 56 },
     xAxis: {
       type: 'category',
       data: batchStats.map((item) => item.batchCode),
-      axisLine: { lineStyle: { color: '#c9d9ea' } },
+      axisLine: { lineStyle: { color: '#29364b' } },
       axisLabel: {
-        color: '#6b85a3',
+        color: '#9aaac0',
         rotate: 18,
       },
     },
     yAxis: {
       type: 'value',
       axisLabel: {
-        color: '#6b85a3',
-        formatter: (value: number) => `${Math.round(value * 100)}%`,
+        color: '#9aaac0',
+        // 缺失率/异常率普遍在 0~2% 区间，四舍五入到整数会让所有刻度都变成 0%
+        formatter: (value: number) => `${(value * 100).toFixed(1)}%`,
       },
-      splitLine: { lineStyle: { color: '#eaf1f8' } },
+      splitLine: { lineStyle: { color: '#29364b' } },
     },
     series: [
       {
@@ -221,8 +242,8 @@ function renderBatchChart() {
         itemStyle: {
           borderRadius: [8, 8, 0, 0],
           color: new echarts.graphic.LinearGradient(0, 0, 0, 1, [
-            { offset: 0, color: '#b7d8f7' },
-            { offset: 1, color: '#78aeea' },
+            { offset: 0, color: '#29364b' },
+            { offset: 1, color: '#a78bfa' },
           ]),
         },
       },
@@ -233,6 +254,7 @@ function renderBatchChart() {
 function qualityTagType(level: string) {
   if (level === 'A') return 'success'
   if (level === 'B') return 'primary'
+  if (level === 'N/A') return 'info'
   return 'warning'
 }
 
@@ -246,18 +268,34 @@ function formatLevelMetrics(row: QualityLevelStatistic) {
 
 watch(selectedProcessId, async (processId, oldProcessId) => {
   if (!processId || oldProcessId === undefined || processId === oldProcessId) return
-  await loadVariablesAndAnalysis(processId)
+  try {
+    await loadVariablesAndAnalysis(processId)
+  } catch (error) {
+    qualityAnalysis.value = null
+    ElMessage.warning(error instanceof Error ? error.message : '切换工序后数据加载失败')
+    await nextTick()
+    renderCharts()
+  }
 })
 
 watch(selectedVariableId, async (variableId, oldVariableId) => {
   if (!selectedProcessId.value || !variableId) return
-  if (variableId === oldVariableId) return
+  if (variableId === oldVariableId || loadingVariables.value) return
   await loadQualityAnalysis(selectedProcessId.value, variableId)
 })
 
 onMounted(() => {
   void loadPage()
 })
+
+onBeforeUnmount(() => {
+  levelChart?.dispose()
+  levelChart = null
+  batchChart?.dispose()
+  batchChart = null
+})
+
+useChartResize([levelChartRef, batchChartRef], () => [levelChart, batchChart])
 </script>
 
 <template>
@@ -268,11 +306,11 @@ onMounted(() => {
         <el-select v-model="selectedProcessId" placeholder="选择工序">
           <el-option v-for="item in processes" :key="item.id" :label="item.processName" :value="item.id" />
         </el-select>
-        <el-select v-model="selectedVariableId" placeholder="选择指标">
+        <el-select v-model="selectedVariableId" placeholder="选择指标" :loading="loadingVariables">
           <el-option
             v-for="item in variables"
             :key="item.id"
-            :label="`${item.variableName} (${item.unit})`"
+            :label="item.unit ? `${item.variableName} (${item.unit})` : item.variableName"
             :value="item.id"
           />
         </el-select>
@@ -331,17 +369,20 @@ onMounted(() => {
             <el-tag :type="qualityTagType(row.qualityLevel)" effect="light">等级 {{ row.qualityLevel }}</el-tag>
           </template>
         </el-table-column>
-        <el-table-column prop="meanValue" label="均值" />
-        <el-table-column prop="stdValue" label="标准差" />
+        <el-table-column label="均值" min-width="100">
+          <template #default="{ row }">{{ row.meanValue == null ? '—' : Number(row.meanValue).toFixed(3) }}</template>
+        </el-table-column>
+        <el-table-column label="标准差" min-width="100">
+          <template #default="{ row }">{{ row.stdValue == null ? '—' : Number(row.stdValue).toFixed(3) }}</template>
+        </el-table-column>
         <el-table-column label="缺失率">
           <template #default="{ row }">{{ formatPercent(row.missingRate) }}</template>
         </el-table-column>
         <el-table-column label="统计异常率">
           <template #default="{ row }">{{ formatPercent(row.statOutlierRate) }}</template>
         </el-table-column>
-        <el-table-column label="物理异常率">
-          <template #default="{ row }">{{ formatPercent(row.physicalOutlierRate) }}</template>
-        </el-table-column>
+        <!-- 物理异常率列暂不展示：正式库尚无物理上下限字段，后端恒返回 0，
+             展示会让用户误以为做了物理范围校验 -->
       </el-table>
     </el-card>
   </div>
@@ -361,11 +402,11 @@ onMounted(() => {
 
 .hero-card {
   display: grid;
-  grid-template-columns: 1.1fr 1fr;
+  grid-template-columns: minmax(0,1.1fr) minmax(0,1fr);
   gap: 20px;
   padding: 26px;
-  border-radius: 24px;
-  background: linear-gradient(180deg, #ffffff 0%, #f3f9ff 100%);
+  border-radius: 12px;
+  background: var(--panel-bg);
   border: 1px solid var(--line-color);
   box-shadow: var(--shadow-soft);
 }
@@ -383,7 +424,7 @@ onMounted(() => {
 
 .hero-copy h2 {
   margin: 18px 0 12px;
-  font-size: 30px;
+  font-size: 20px;
   color: var(--text-main);
 }
 
@@ -400,9 +441,9 @@ onMounted(() => {
 
 .level-card {
   padding: 18px;
-  border-radius: 18px;
+  border-radius: 10px;
   border: 1px solid var(--line-color);
-  background: rgba(255, 255, 255, 0.92);
+  background: var(--panel-soft);
 }
 
 .level-header {
@@ -433,9 +474,9 @@ onMounted(() => {
   display: grid;
   gap: 10px;
   padding: 18px;
-  border-radius: 18px;
+  border-radius: 10px;
   border: 1px solid var(--line-color);
-  background: #ffffff;
+  background: #162033;
   box-shadow: var(--shadow-soft);
 }
 

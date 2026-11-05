@@ -1,0 +1,34 @@
+{
+  "trained_at": "2026-07-26 12:51:31",
+  "algo": "ridge",
+  "target_type": "delta",
+  "feature_style": "level-invariant",
+  "features": [
+    "a_A叶丝加香加香比例",
+    "a_A叶丝加香加香瞬时流量",
+    "a_A叶丝加香加香瞬时精度",
+    "a_A叶丝加香反算精度",
+    "a_A叶丝加香物料流量",
+    "dy_1",
+    "dy_12",
+    "dy_3",
+    "dy_6",
+    "y_rstd",
+    "y_trend"
+  ],
+  "target": "A叶丝加香加香后含水率",
+  "train_batches": [
+    "07230-4-A-2501-023",
+    "07230-4-A-2501-024",
+    "07230-4-A-2502-010",
+    "07230-4-A-2502-011",
+    "07230-4-A-2503-015"
+  ],
+  "train_rows": 1547,
+  "cv_mae_best": 0.0105,
+  "cv_mae_persistence": 0.0112,
+  "cv_skill_pct": 6.4,
+  "version": "v20260726-1",
+  "process_key": "flavoring",
+  "horizon_seconds": 60
+}

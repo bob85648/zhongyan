@@ -1,0 +1,42 @@
+{
+  "trained_at": "2026-07-26 12:46:17",
+  "algo": "ridge",
+  "target_type": "delta",
+  "feature_style": "level-invariant",
+  "features": [
+    "a_A松散回潮主蒸汽流量",
+    "a_A松散回潮出料室负压",
+    "a_A松散回潮回潮机入口秤流量",
+    "a_A松散回潮回潮机出口温度",
+    "a_A松散回潮回风温度",
+    "a_A松散回潮回风风门开度",
+    "a_A松散回潮工艺水温度",
+    "a_A松散回潮循环风速",
+    "a_A松散回潮排潮负压",
+    "a_A松散回潮排潮风门开度",
+    "a_A松散回潮热风温度",
+    "a_A松散回潮蒸汽流量",
+    "a_A松散回潮进料端增湿水流量",
+    "dy_1",
+    "dy_12",
+    "dy_3",
+    "dy_6",
+    "y_rstd",
+    "y_trend"
+  ],
+  "target": "A松散回潮回潮机出口含水率",
+  "train_batches": [
+    "07230-4-A-2501-023",
+    "07230-4-A-2501-024",
+    "07230-4-A-2502-010",
+    "07230-4-A-2502-011",
+    "07230-4-A-2503-015"
+  ],
+  "train_rows": 3408,
+  "cv_mae_best": 0.5576,
+  "cv_mae_persistence": 0.5699,
+  "cv_skill_pct": 2.2,
+  "version": "v20260726-1",
+  "process_key": "loosening",
+  "horizon_seconds": 300
+}

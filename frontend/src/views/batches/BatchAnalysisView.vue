@@ -8,7 +8,8 @@
  * 3. 将批次分析页面保持为企业级的结构化展示方式，便于后续继续扩展质量分析能力。
  * 开发者：czd
  */
-import * as echarts from 'echarts'
+import * as echarts from '@/charts/runtime'
+import { initChart, useChartResize } from '@/charts/theme'
 import { ElMessage } from 'element-plus'
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import {
@@ -162,28 +163,28 @@ function renderTrendChart() {
     return
   }
 
-  trendChart ??= echarts.init(trendChartRef.value)
+  trendChart ??= initChart(trendChartRef.value)
   const hasData = trendPoints.value.length > 0
   const markPoints = trendPoints.value
-    .map((item, index) => ({ item, index }))
-    .filter(({ item }) => item.statOutlier || item.physicalOutlier)
-    .map(({ item, index }) => ({
-      coord: [item.collectTime, item.rawValue ?? item.cleanValue ?? 0],
-      value: index + 1,
-      itemStyle: { color: '#f08a8a' },
+    .filter((item) => item.statOutlier || item.physicalOutlier)
+    .map((item) => ({
+      coord: [item.collectTime, item.rawValue ?? 0],
+      value: item.rawValue ?? '--',
+      itemStyle: { color: '#fb7185' },
     }))
 
   trendChart.setOption({
-    color: ['#5a9ff5', '#8ec5ff'],
+    color: ['#7dd3fc', '#7dd3fc'],
     tooltip: {
       trigger: 'axis',
-      backgroundColor: 'rgba(255, 255, 255, 0.96)',
-      borderColor: '#d7e7fb',
-      textStyle: { color: '#35526e' },
+      backgroundColor: '#1c293e',
+      borderColor: '#29364b',
+      textStyle: { color: '#9aaac0' },
     },
     legend: {
+      type: 'scroll',
       top: 0,
-      textStyle: { color: '#5d7895' },
+      textStyle: { color: '#9aaac0' },
       data: ['原始值', '清洗值'],
     },
     grid: { left: 48, right: 24, top: 48, bottom: 42 },
@@ -191,13 +192,13 @@ function renderTrendChart() {
       type: 'category',
       data: trendPoints.value.map((item) => item.collectTime),
       boundaryGap: false,
-      axisLine: { lineStyle: { color: '#c9dced' } },
-      axisLabel: { color: '#6b86a3' },
+      axisLine: { lineStyle: { color: '#29364b' } },
+      axisLabel: { color: '#9aaac0' },
     },
     yAxis: {
       type: 'value',
-      axisLabel: { color: '#6b86a3' },
-      splitLine: { lineStyle: { color: '#e9f1fb' } },
+      axisLabel: { color: '#9aaac0' },
+      splitLine: { lineStyle: { color: '#29364b' } },
     },
     graphic: hasData
       ? []
@@ -208,12 +209,14 @@ function renderTrendChart() {
             top: 'middle',
             style: {
               text: '当前批次暂无可展示的趋势数据',
-              fill: '#8da5bf',
+              fill: '#7dd3fc',
               fontSize: 16,
             },
           },
         ],
     series: [
+      // 清洗流程尚未落地，正式库中不存在独立的"清洗值"，此前与原始值完全相同的
+      // 第二条曲线会误导用户以为系统做过数据清洗，予以移除
       {
         name: '原始值',
         type: 'line',
@@ -221,23 +224,15 @@ function renderTrendChart() {
         symbolSize: 6,
         lineStyle: { width: 3 },
         data: trendPoints.value.map((item) => item.rawValue),
-        markPoint: {
-          symbolSize: 34,
-          data: markPoints,
-        },
-      },
-      {
-        name: '清洗值',
-        type: 'line',
-        smooth: true,
-        symbolSize: 5,
-        lineStyle: { width: 3 },
-        data: trendPoints.value.map((item) => item.cleanValue),
         areaStyle: {
           color: new echarts.graphic.LinearGradient(0, 0, 0, 1, [
             { offset: 0, color: 'rgba(142, 197, 255, 0.28)' },
             { offset: 1, color: 'rgba(142, 197, 255, 0.04)' },
           ]),
+        },
+        markPoint: {
+          symbolSize: 34,
+          data: markPoints,
         },
       },
     ],
@@ -290,6 +285,8 @@ onBeforeUnmount(() => {
   trendChart?.dispose()
   trendChart = null
 })
+
+useChartResize([trendChartRef], () => [trendChart])
 </script>
 
 <template>
@@ -340,15 +337,15 @@ onBeforeUnmount(() => {
         <strong>{{ batchDetail?.qualityLevel ?? '--' }}</strong>
       </div>
       <div class="summary-card">
-        <span>数据点总数</span>
+        <span>数据点总数（全批次）</span>
         <strong>{{ batchDetail?.dataPointCount ?? 0 }}</strong>
       </div>
       <div class="summary-card">
-        <span>异常点数量</span>
-        <strong>{{ (batchDetail?.statOutlierCount ?? 0) + (batchDetail?.physicalOutlierCount ?? 0) }}</strong>
+        <span>统计异常点（全批次）</span>
+        <strong>{{ batchDetail?.statOutlierCount ?? 0 }}</strong>
       </div>
       <div class="summary-card">
-        <span>缺失点数量</span>
+        <span>缺失点数量（全批次）</span>
         <strong>{{ batchDetail?.missingCount ?? 0 }}</strong>
       </div>
     </section>
@@ -381,7 +378,6 @@ onBeforeUnmount(() => {
       <el-table :data="anomalyRows" stripe empty-text="当前筛选条件下暂无异常记录">
         <el-table-column prop="collectTime" label="采集时间" min-width="160" />
         <el-table-column prop="rawValue" label="原始值" min-width="120" />
-        <el-table-column prop="cleanValue" label="清洗值" min-width="120" />
         <el-table-column label="异常类型" min-width="180">
           <template #default="{ row }">
             <el-tag type="info" effect="light" class="light-tag">{{ formatAnomalyType(row) }}</el-tag>
@@ -399,7 +395,7 @@ onBeforeUnmount(() => {
 }
 
 .panel-card {
-  border: 1px solid #d9e8f7;
+  border: 1px solid #29364b;
 }
 
 .card-header {
@@ -437,9 +433,9 @@ onBeforeUnmount(() => {
   display: grid;
   gap: 10px;
   padding: 18px;
-  border-radius: 18px;
-  border: 1px solid #d8e7f8;
-  background: linear-gradient(180deg, #ffffff 0%, #f4f9ff 100%);
+  border-radius: 10px;
+  border: 1px solid #29364b;
+  background: var(--panel-bg);
   box-shadow: var(--shadow-soft);
 }
 
@@ -449,7 +445,7 @@ onBeforeUnmount(() => {
 }
 
 .summary-card strong {
-  color: #2f5f8f;
+  color: #9aaac0;
   font-size: 24px;
   line-height: 1.2;
 }
@@ -467,9 +463,9 @@ onBeforeUnmount(() => {
 }
 
 .light-tag {
-  border-color: #cfe3f8;
-  color: #4775a3;
-  background: #f4f9ff;
+  border-color: #29364b;
+  color: #9aaac0;
+  background: #162033;
 }
 
 @media (max-width: 1200px) {

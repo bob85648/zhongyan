@@ -4,9 +4,10 @@
  * 文件说明：工序管理页面，负责以结构化表格方式展示工序主数据，
  * 支持工序名称搜索、排序、快捷跳转和详情弹窗查看。
  * 主要职责：
- * 1. 加载工序列表并提供前端搜索和排序能力。
- * 2. 通过弹窗展示工序简要详情，避免主页面信息过载。
- * 3. 提供进入数据类别管理、批次分析和质量分析的快捷入口。
+ * 1. 展示制丝工艺流程总览，帮助业务人员先建立整体工艺认知再查看工序明细。
+ * 2. 加载工序列表并提供前端搜索和排序能力。
+ * 3. 通过弹窗展示工序简要详情，避免主页面信息过载。
+ * 4. 提供进入批次分析和质量分析的快捷入口。
  * 开发者：czd
  */
 import { ElMessage } from 'element-plus'
@@ -18,6 +19,7 @@ import {
   type ProcessDetail,
   type ProcessSummary,
 } from '@/api/master'
+import ProcessFlowChart from '@/components/ProcessFlowChart.vue'
 
 type SortField = 'processName' | 'processCode' | 'variableCount' | 'batchCount' | 'dataPointCount'
 
@@ -66,9 +68,12 @@ async function loadProcessList() {
   loading.value = true
   try {
     const response = await getProcessManagementList()
-    processList.value = response.data
+    processList.value = response.data ?? []
   } catch (error) {
-    ElMessage.error('工序管理数据加载失败，请检查后端服务和 PostgreSQL 正式库连接状态')
+    processList.value = []
+    ElMessage.error(
+      error instanceof Error ? error.message : '工序管理数据加载失败，请检查后端服务和 PostgreSQL 正式库连接状态',
+    )
   } finally {
     loading.value = false
   }
@@ -86,15 +91,6 @@ async function openDetail(processId: number) {
   } finally {
     detailLoading.value = false
   }
-}
-
-function goToVariableManagement(processId: number) {
-  void router.push({
-    path: '/variable-management',
-    query: {
-      processId: String(processId),
-    },
-  })
 }
 
 function goToBatchAnalysis() {
@@ -131,6 +127,11 @@ onMounted(() => {
     </section>
 
     <el-card shadow="hover">
+      <template #header>制丝工艺流程总览</template>
+      <ProcessFlowChart />
+    </el-card>
+
+    <el-card shadow="hover">
       <template #header>查询条件</template>
       <div class="toolbar-grid">
         <el-input v-model="searchKeyword" placeholder="请输入工序名称或工序编码" clearable />
@@ -142,7 +143,7 @@ onMounted(() => {
           <el-option label="降序" value="desc" />
         </el-select>
         <div class="toolbar-buttons">
-          <el-button type="primary">查询结果已实时筛选</el-button>
+          <el-tag type="info" effect="plain">结果随输入实时筛选</el-tag>
           <el-button @click="resetFilters">重置</el-button>
         </div>
       </div>
@@ -161,7 +162,9 @@ onMounted(() => {
         <el-table-column prop="processName" label="工序名称" min-width="220" />
         <el-table-column prop="status" label="状态" width="110">
           <template #default="{ row }">
-            <el-tag type="success" effect="plain">{{ row.status }}</el-tag>
+            <el-tag :type="row.status === 'ENABLED' ? 'success' : 'danger'" effect="plain">
+              {{ row.status === 'ENABLED' ? '启用' : '停用' }}
+            </el-tag>
           </template>
         </el-table-column>
         <el-table-column prop="variableCount" label="变量数量" width="110" />
@@ -172,11 +175,10 @@ onMounted(() => {
           </template>
         </el-table-column>
         <el-table-column prop="lastCollectTime" label="最近采集时间" min-width="180" />
-        <el-table-column label="操作" width="250" fixed="right">
+        <el-table-column label="操作" width="140" fixed="right">
           <template #default="{ row }">
             <div class="action-buttons">
               <el-button link type="primary" @click="openDetail(row.processId)">查看详情</el-button>
-              <el-button link type="primary" @click="goToVariableManagement(row.processId)">数据类别管理</el-button>
             </div>
           </template>
         </el-table-column>
@@ -262,8 +264,8 @@ onMounted(() => {
   gap: 24px;
   align-items: flex-start;
   padding: 28px;
-  border-radius: 24px;
-  background: linear-gradient(180deg, #ffffff 0%, #f4f9ff 100%);
+  border-radius: 12px;
+  background: var(--panel-bg);
   border: 1px solid var(--line-color);
   box-shadow: var(--shadow-soft);
 }
@@ -281,7 +283,7 @@ onMounted(() => {
 
 .banner-copy h2 {
   margin: 16px 0 10px;
-  font-size: 34px;
+  font-size: 20px;
   color: var(--text-main);
 }
 
@@ -299,7 +301,7 @@ onMounted(() => {
 
 .toolbar-grid {
   display: grid;
-  grid-template-columns: 1.2fr 1fr 1fr 1.2fr;
+  grid-template-columns: minmax(0,1.2fr) minmax(0,1fr) 1fr 1.2fr;
   gap: 14px;
 }
 
@@ -351,7 +353,7 @@ onMounted(() => {
   padding: 16px 18px;
   border-radius: 16px;
   border: 1px solid var(--line-color);
-  background: #f9fbff;
+  background: #162033;
 }
 
 .overview-item span,

@@ -1,372 +1,301 @@
 <script setup lang="ts">
-import * as echarts from 'echarts'
+/**
+ * 文件名称：DataGovernanceView
+ * 文件说明：数据治理页。全部指标来自正式库实时计算（/api/governance/overview），
+ * 无任何演示占位数据：数据资产盘点、各工序完整性（缺失率/统计异常率/得分）、
+ * 导入任务健康度与最近导入记录。库内无数据时展示引导空态。
+ * 主要职责：
+ * 1. 加载治理总览并渲染指标卡、完整性图表与明细表。
+ * 2. 完整性得分 = 100 × (1−缺失率) × (1−统计异常率)，口径与质量分析一致（3σ）。
+ * 开发者：czd
+ */
+import * as echarts from '@/charts/runtime'
+import { initChart, useChartResize } from '@/charts/theme'
+import { ElMessage } from 'element-plus'
 import { computed, nextTick, onBeforeUnmount, onMounted, ref } from 'vue'
+import { getGovernanceOverview, type GovernanceOverview } from '@/api/governance'
 
-interface GovernanceMetric {
-  label: string
-  value: string
-  helper: string
-  tone: 'blue' | 'green' | 'orange' | 'red'
-}
+const overview = ref<GovernanceOverview | null>(null)
+const loading = ref(false)
 
-interface GovernanceAsset {
-  processName: string
-  dataCategory: string
-  owner: string
-  score: number
-  issueCount: number
-  status: '健康' | '关注' | '整改中'
-}
+const scoreChartRef = ref<HTMLDivElement>()
+const rateChartRef = ref<HTMLDivElement>()
+let scoreChart: echarts.ECharts | null = null
+let rateChart: echarts.ECharts | null = null
 
-interface GovernanceTask {
-  title: string
-  department: string
-  priority: '高' | '中' | '低'
-  dueDate: string
-  status: '待处理' | '处理中' | '待复核'
-}
+const hasData = computed(() => (overview.value?.dataPointCount ?? 0) > 0)
 
-interface GovernanceRuleHit {
-  ruleName: string
-  target: string
-  hitCount: number
-  severity: '严重' | '较高' | '一般'
-}
-
-interface QualityTrendPoint {
-  label: string
-  score: number
-  issueCount: number
-}
-
-interface IssueDistributionItem {
-  name: string
-  value: number
-}
-
-const metrics: GovernanceMetric[] = [
-  { label: '数据资产', value: '128', helper: '覆盖 6 个生产工序', tone: 'blue' },
-  { label: '治理评分', value: '91.6', helper: '较上周提升 2.4', tone: 'green' },
-  { label: '质量问题', value: '36', helper: '今日新增 5 项', tone: 'orange' },
-  { label: '待整改任务', value: '12', helper: '3 项临近截止', tone: 'red' },
-]
-
-const qualityTrend: QualityTrendPoint[] = [
-  { label: '07-01', score: 87.2, issueCount: 46 },
-  { label: '07-02', score: 88.5, issueCount: 42 },
-  { label: '07-03', score: 89.1, issueCount: 39 },
-  { label: '07-04', score: 90.4, issueCount: 35 },
-  { label: '07-05', score: 89.8, issueCount: 37 },
-  { label: '07-06', score: 91.0, issueCount: 31 },
-  { label: '07-07', score: 91.6, issueCount: 29 },
-]
-
-const issueDistribution: IssueDistributionItem[] = [
-  { name: '缺失值', value: 12 },
-  { name: '异常值', value: 9 },
-  { name: '标准不一致', value: 8 },
-  { name: '采集延迟', value: 7 },
-]
-
-const governanceAssets: GovernanceAsset[] = [
-  { processName: '制丝工序', dataCategory: '入口水分', owner: '工艺质量组', score: 96, issueCount: 1, status: '健康' },
-  { processName: '制丝工序', dataCategory: '热风温度', owner: '设备运行组', score: 89, issueCount: 5, status: '关注' },
-  { processName: '卷包工序', dataCategory: '剔除率', owner: '卷包车间', score: 84, issueCount: 7, status: '整改中' },
-  { processName: '发酵工序', dataCategory: '环境湿度', owner: '仓储管理组', score: 92, issueCount: 3, status: '健康' },
-  { processName: '质检工序', dataCategory: '感官评分', owner: '质量检测组', score: 88, issueCount: 4, status: '关注' },
-]
-
-const governanceTasks: GovernanceTask[] = [
-  { title: '补齐制丝热风温度采集缺口', department: '设备运行组', priority: '高', dueDate: '2026-07-09', status: '处理中' },
-  { title: '统一卷包剔除率字段口径', department: '卷包车间', priority: '高', dueDate: '2026-07-10', status: '待处理' },
-  { title: '复核质检感官评分异常批次', department: '质量检测组', priority: '中', dueDate: '2026-07-12', status: '待复核' },
-  { title: '完善发酵环境湿度责任人信息', department: '仓储管理组', priority: '低', dueDate: '2026-07-15', status: '待处理' },
-]
-
-const ruleHits: GovernanceRuleHit[] = [
-  { ruleName: '关键指标不能为空', target: '入口水分 / 热风温度', hitCount: 12, severity: '较高' },
-  { ruleName: '物理上下限校验', target: '环境湿度 / 烘丝温度', hitCount: 9, severity: '严重' },
-  { ruleName: '同批次采集频率一致性', target: '卷包剔除率', hitCount: 8, severity: '较高' },
-  { ruleName: '数据类别命名规范', target: '质检评分字段', hitCount: 7, severity: '一般' },
-]
-
-const trendChartRef = ref<HTMLDivElement>()
-const distributionChartRef = ref<HTMLDivElement>()
-
-let trendChart: echarts.ECharts | null = null
-let distributionChart: echarts.ECharts | null = null
-
-const averageScore = computed(() => {
-  const total = governanceAssets.reduce((sum, item) => sum + item.score, 0)
-  return Math.round(total / governanceAssets.length)
+const metricCards = computed(() => {
+  const data = overview.value
+  if (!data) {
+    return []
+  }
+  return [
+    {
+      label: '数据类别资产',
+      value: data.metricCount,
+      helper: `覆盖 ${data.processCount} 个已配置工序`,
+      tone: 'blue',
+    },
+    {
+      label: '批次',
+      value: data.batchCount,
+      helper: '正式库批次统计表实时计数',
+      tone: 'green',
+    },
+    {
+      label: '数据点',
+      value: data.dataPointCount,
+      helper: '事实表全部测点记录',
+      tone: 'orange',
+    },
+    {
+      label: '导入任务',
+      value: data.importTaskTotal,
+      helper: `成功 ${data.importTaskSuccess} · 失败 ${data.importTaskFailed}`,
+      tone: data.importTaskFailed > 0 ? 'red' : 'green',
+    },
+  ]
 })
 
-function getAssetStatusType(status: GovernanceAsset['status']) {
-  if (status === '健康') {
-    return 'success'
-  }
-  if (status === '整改中') {
-    return 'warning'
-  }
-  return 'primary'
+function formatPercent(value: number | null | undefined) {
+  return value === null || value === undefined ? '--' : `${(value * 100).toFixed(2)}%`
 }
 
-function getPriorityType(priority: GovernanceTask['priority']) {
-  if (priority === '高') {
-    return 'danger'
-  }
-  if (priority === '中') {
-    return 'warning'
-  }
-  return 'info'
+function formatScore(value: number | null | undefined) {
+  return value === null || value === undefined ? '--' : value.toFixed(1)
 }
 
-function getTaskStatusType(status: GovernanceTask['status']) {
-  if (status === '处理中') {
-    return 'primary'
-  }
-  if (status === '待复核') {
-    return 'success'
-  }
-  return 'warning'
+function scoreTagType(score: number | null): 'success' | 'warning' | 'danger' | 'info' {
+  if (score === null) return 'info'
+  if (score >= 95) return 'success'
+  if (score >= 85) return 'warning'
+  return 'danger'
 }
 
-function getSeverityType(severity: GovernanceRuleHit['severity']) {
-  if (severity === '严重') {
-    return 'danger'
-  }
-  if (severity === '较高') {
-    return 'warning'
-  }
-  return 'info'
+function taskTagType(status: string): 'success' | 'warning' | 'danger' {
+  if (status === '成功') return 'success'
+  if (status === '部分成功') return 'warning'
+  return 'danger'
 }
 
-function renderTrendChart() {
-  if (!trendChartRef.value) {
-    return
+async function loadOverview() {
+  loading.value = true
+  try {
+    const response = await getGovernanceOverview()
+    overview.value = response.data
+    await nextTick()
+    renderCharts()
+  } catch (error) {
+    overview.value = null
+    ElMessage.error(error instanceof Error ? error.message : '数据治理总览加载失败，请检查后端服务')
+  } finally {
+    loading.value = false
   }
+}
 
-  trendChart ??= echarts.init(trendChartRef.value)
-  trendChart.setOption({
-    color: ['#4a90e2', '#f59e0b'],
-    tooltip: {
-      trigger: 'axis',
-      backgroundColor: 'rgba(255,255,255,0.96)',
-      borderColor: '#d8e6f5',
-      textStyle: { color: '#36506e' },
-    },
-    legend: {
-      top: 0,
-      data: ['治理评分', '问题数'],
-      textStyle: { color: '#5f7c9d' },
-    },
-    grid: { left: 42, right: 42, top: 46, bottom: 36 },
-    xAxis: {
-      type: 'category',
-      data: qualityTrend.map((item) => item.label),
-      axisLine: { lineStyle: { color: '#c9d9ea' } },
-      axisLabel: { color: '#6b85a3' },
-    },
-    yAxis: [
-      {
+function renderCharts() {
+  renderScoreChart()
+  renderRateChart()
+}
+
+function renderScoreChart() {
+  if (!scoreChartRef.value) return
+  scoreChart ??= initChart(scoreChartRef.value)
+  const rows = overview.value?.processRows ?? []
+  scoreChart.setOption(
+    {
+      tooltip: {
+        trigger: 'axis',
+        backgroundColor: '#1c293e',
+        borderColor: '#29364b',
+        textStyle: { color: '#9aaac0' },
+        valueFormatter: (value: unknown) => (value === null ? '暂无数据' : `${value} 分`),
+      },
+      grid: { left: 48, right: 20, top: 36, bottom: 36 },
+      xAxis: {
+        type: 'category',
+        data: rows.map((row) => row.processName),
+        axisLine: { lineStyle: { color: '#29364b' } },
+        axisLabel: { color: '#9aaac0' },
+      },
+      yAxis: {
         type: 'value',
-        min: 80,
+        min: 0,
         max: 100,
-        axisLabel: { color: '#6b85a3' },
-        splitLine: { lineStyle: { color: '#eaf1f8' } },
+        name: '得分',
+        nameTextStyle: { color: '#9aaac0' },
+        axisLabel: { color: '#9aaac0' },
+        splitLine: { lineStyle: { color: '#29364b' } },
       },
-      {
+      series: [
+        {
+          name: '完整性得分',
+          type: 'bar',
+          barMaxWidth: 46,
+          data: rows.map((row) => row.score),
+          itemStyle: {
+            borderRadius: [8, 8, 0, 0],
+            color: new echarts.graphic.LinearGradient(0, 0, 0, 1, [
+              { offset: 0, color: '#7dd3fc' },
+              { offset: 1, color: '#38bdf8' },
+            ]),
+          },
+          label: { show: true, position: 'top', color: '#9aaac0' },
+        },
+      ],
+    },
+    { notMerge: true },
+  )
+}
+
+function renderRateChart() {
+  if (!rateChartRef.value) return
+  rateChart ??= initChart(rateChartRef.value)
+  const rows = overview.value?.processRows ?? []
+  rateChart.setOption(
+    {
+      color: ['#38bdf8', '#fbbf24'],
+      tooltip: {
+        trigger: 'axis',
+        backgroundColor: '#1c293e',
+        borderColor: '#29364b',
+        textStyle: { color: '#9aaac0' },
+        valueFormatter: (value: unknown) =>
+          value === null || value === undefined ? '暂无数据' : `${((value as number) * 100).toFixed(2)}%`,
+      },
+      legend: { type: 'scroll', top: 0, textStyle: { color: '#9aaac0' } },
+      grid: { left: 56, right: 20, top: 40, bottom: 36 },
+      xAxis: {
+        type: 'category',
+        data: rows.map((row) => row.processName),
+        axisLine: { lineStyle: { color: '#29364b' } },
+        axisLabel: { color: '#9aaac0' },
+      },
+      yAxis: {
         type: 'value',
-        axisLabel: { color: '#6b85a3' },
-        splitLine: { show: false },
-      },
-    ],
-    series: [
-      {
-        name: '治理评分',
-        type: 'line',
-        smooth: true,
-        symbolSize: 8,
-        data: qualityTrend.map((item) => item.score),
-        lineStyle: { width: 3 },
-        areaStyle: {
-          color: new echarts.graphic.LinearGradient(0, 0, 0, 1, [
-            { offset: 0, color: 'rgba(74, 144, 226, 0.24)' },
-            { offset: 1, color: 'rgba(74, 144, 226, 0.03)' },
-          ]),
+        axisLabel: {
+          color: '#9aaac0',
+          formatter: (value: number) => `${(value * 100).toFixed(1)}%`,
         },
+        splitLine: { lineStyle: { color: '#29364b' } },
       },
-      {
-        name: '问题数',
-        type: 'bar',
-        yAxisIndex: 1,
-        barMaxWidth: 26,
-        data: qualityTrend.map((item) => item.issueCount),
-        itemStyle: {
-          borderRadius: [8, 8, 0, 0],
-          color: '#f59e0b',
-        },
-      },
-    ],
-  })
-}
-
-function renderDistributionChart() {
-  if (!distributionChartRef.value) {
-    return
-  }
-
-  distributionChart ??= echarts.init(distributionChartRef.value)
-  distributionChart.setOption({
-    color: ['#4a90e2', '#ef6f6c', '#f5a623', '#35b779'],
-    tooltip: {
-      trigger: 'item',
-      backgroundColor: 'rgba(255,255,255,0.96)',
-      borderColor: '#d8e6f5',
-      textStyle: { color: '#36506e' },
+      series: [
+        { name: '缺失率', type: 'bar', barMaxWidth: 28, data: rows.map((row) => row.missingRate) },
+        { name: '统计异常率', type: 'bar', barMaxWidth: 28, data: rows.map((row) => row.statOutlierRate) },
+      ],
     },
-    legend: {
-      bottom: 0,
-      textStyle: { color: '#5f7c9d' },
-    },
-    series: [
-      {
-        name: '问题分布',
-        type: 'pie',
-        radius: ['44%', '68%'],
-        center: ['50%', '44%'],
-        avoidLabelOverlap: true,
-        itemStyle: {
-          borderColor: '#ffffff',
-          borderWidth: 3,
-        },
-        label: {
-          color: '#476482',
-          formatter: '{b}: {c}',
-        },
-        data: issueDistribution,
-      },
-    ],
-  })
+    { notMerge: true },
+  )
 }
 
-function resizeCharts() {
-  trendChart?.resize()
-  distributionChart?.resize()
+function handleResize() {
+  scoreChart?.resize()
+  rateChart?.resize()
 }
 
-onMounted(async () => {
-  await nextTick()
-  renderTrendChart()
-  renderDistributionChart()
-  window.addEventListener('resize', resizeCharts)
+onMounted(() => {
+  void loadOverview()
+  window.addEventListener('resize', handleResize)
 })
 
 onBeforeUnmount(() => {
-  window.removeEventListener('resize', resizeCharts)
-  trendChart?.dispose()
-  distributionChart?.dispose()
-  trendChart = null
-  distributionChart = null
+  window.removeEventListener('resize', handleResize)
+  scoreChart?.dispose()
+  scoreChart = null
+  rateChart?.dispose()
+  rateChart = null
 })
+
+useChartResize([scoreChartRef, rateChartRef], () => [scoreChart, rateChart])
 </script>
 
 <template>
-  <div class="governance-page">
+  <div class="governance-page" v-loading="loading">
     <section class="page-banner">
       <div class="banner-copy">
         <span class="banner-tag">DATA GOVERNANCE</span>
-        <h2>数据治理驾驶舱</h2>
+        <h2>数据治理总览</h2>
         <p>
-          面向烟草制造历史数据的轻量治理演示，集中呈现数据资产、质量评分、规则命中和整改任务，帮助业务人员快速定位重点问题。
+          基于正式库实时盘点数据资产与完整性：缺失率、统计异常率（|值−批次均值|&gt;3σ，与质量分析同口径）
+          与导入任务健康度，定位需要治理的工序与批次。
         </p>
       </div>
       <div class="banner-score">
-        <span>资产平均质量分</span>
-        <strong>{{ averageScore }}</strong>
-        <small>重点资产整体处于可控状态</small>
+        <span>全库完整性得分</span>
+        <strong>{{ formatScore(overview?.overallScore ?? null) }}</strong>
+        <small>
+          缺失率 {{ formatPercent(overview?.overallMissingRate) }} ·
+          异常率 {{ formatPercent(overview?.overallStatOutlierRate) }}
+        </small>
       </div>
     </section>
 
     <section class="metric-grid">
-      <div v-for="item in metrics" :key="item.label" class="metric-card" :class="`tone-${item.tone}`">
-        <span>{{ item.label }}</span>
-        <strong>{{ item.value }}</strong>
-        <small>{{ item.helper }}</small>
-      </div>
-    </section>
-
-    <section class="chart-grid">
-      <el-card shadow="hover">
-        <template #header>质量趋势</template>
-        <div ref="trendChartRef" class="chart-box"></div>
-      </el-card>
-
-      <el-card shadow="hover">
-        <template #header>问题分布</template>
-        <div ref="distributionChartRef" class="chart-box"></div>
+      <el-card v-for="item in metricCards" :key="item.label" shadow="hover" class="metric-card">
+        <span class="metric-label">{{ item.label }}</span>
+        <strong class="metric-value" :class="`tone-${item.tone}`">{{ item.value }}</strong>
+        <span class="metric-helper">{{ item.helper }}</span>
       </el-card>
     </section>
 
-    <el-card shadow="hover">
-      <template #header>
-        <div class="section-header">
-          <span>重点数据资产</span>
-          <el-tag type="primary" effect="plain">治理监控中</el-tag>
-        </div>
-      </template>
-      <el-table :data="governanceAssets" row-key="dataCategory" stripe>
-        <el-table-column prop="processName" label="所属工序" min-width="130" />
-        <el-table-column prop="dataCategory" label="数据类别" min-width="160" />
-        <el-table-column prop="owner" label="责任人/部门" min-width="150" />
-        <el-table-column prop="score" label="质量分" width="110">
+    <el-empty
+      v-if="!loading && overview && !hasData"
+      description="正式库暂无数据，请先在「导入任务」页上传原始批次宽表，治理指标将自动计算"
+    />
+
+    <template v-if="hasData">
+      <section class="chart-grid">
+        <el-card shadow="hover">
+          <template #header>各工序完整性得分（100 ×（1−缺失率）×（1−异常率））</template>
+          <div ref="scoreChartRef" class="chart-box"></div>
+        </el-card>
+        <el-card shadow="hover">
+          <template #header>各工序缺失率与统计异常率</template>
+          <div ref="rateChartRef" class="chart-box"></div>
+        </el-card>
+      </section>
+
+      <el-card shadow="hover">
+        <template #header>工序数据资产明细</template>
+        <el-table :data="overview?.processRows ?? []" stripe>
+          <el-table-column prop="processName" label="工序" min-width="140" />
+          <el-table-column prop="metricCount" label="数据类别数" width="110" />
+          <el-table-column prop="batchCount" label="批次数" width="100" />
+          <el-table-column prop="dataPointCount" label="数据点" width="120" />
+          <el-table-column label="缺失率" width="110">
+            <template #default="{ row }">{{ formatPercent(row.missingRate) }}</template>
+          </el-table-column>
+          <el-table-column label="统计异常率" width="120">
+            <template #default="{ row }">{{ formatPercent(row.statOutlierRate) }}</template>
+          </el-table-column>
+          <el-table-column label="完整性得分" min-width="120">
+            <template #default="{ row }">
+              <el-tag :type="scoreTagType(row.score)" effect="light">
+                {{ row.score === null ? '暂无数据' : row.score.toFixed(1) }}
+              </el-tag>
+            </template>
+          </el-table-column>
+        </el-table>
+      </el-card>
+    </template>
+
+    <el-card v-if="overview?.recentTasks?.length" shadow="hover">
+      <template #header>最近导入任务</template>
+      <el-table :data="overview?.recentTasks ?? []" stripe>
+        <el-table-column prop="createdAt" label="时间" min-width="160" />
+        <el-table-column prop="processName" label="工序" min-width="120" />
+        <el-table-column prop="fileName" label="文件" min-width="220" show-overflow-tooltip />
+        <el-table-column label="状态" width="100">
           <template #default="{ row }">
-            <strong class="score-text">{{ row.score }}</strong>
+            <el-tag :type="taskTagType(row.status)" size="small">{{ row.status }}</el-tag>
           </template>
         </el-table-column>
-        <el-table-column prop="issueCount" label="问题数" width="110" />
-        <el-table-column prop="status" label="状态" width="120">
-          <template #default="{ row }">
-            <el-tag :type="getAssetStatusType(row.status)" effect="plain">{{ row.status }}</el-tag>
-          </template>
-        </el-table-column>
+        <el-table-column prop="totalRows" label="总行数" width="90" />
+        <el-table-column prop="successRows" label="成功行" width="90" />
+        <el-table-column prop="failedRows" label="失败行" width="90" />
       </el-table>
     </el-card>
-
-    <section class="table-grid">
-      <el-card shadow="hover">
-        <template #header>治理任务</template>
-        <el-table :data="governanceTasks" row-key="title">
-          <el-table-column prop="title" label="问题描述" min-width="220" />
-          <el-table-column prop="department" label="责任部门" min-width="130" />
-          <el-table-column prop="priority" label="优先级" width="100">
-            <template #default="{ row }">
-              <el-tag :type="getPriorityType(row.priority)" effect="plain">{{ row.priority }}</el-tag>
-            </template>
-          </el-table-column>
-          <el-table-column prop="dueDate" label="截止时间" min-width="120" />
-          <el-table-column prop="status" label="状态" width="110">
-            <template #default="{ row }">
-              <el-tag :type="getTaskStatusType(row.status)" effect="plain">{{ row.status }}</el-tag>
-            </template>
-          </el-table-column>
-        </el-table>
-      </el-card>
-
-      <el-card shadow="hover">
-        <template #header>规则命中</template>
-        <el-table :data="ruleHits" row-key="ruleName">
-          <el-table-column prop="ruleName" label="规则名称" min-width="180" />
-          <el-table-column prop="target" label="适用对象" min-width="150" />
-          <el-table-column prop="hitCount" label="命中次数" width="100" />
-          <el-table-column prop="severity" label="严重程度" width="110">
-            <template #default="{ row }">
-              <el-tag :type="getSeverityType(row.severity)" effect="plain">{{ row.severity }}</el-tag>
-            </template>
-          </el-table-column>
-        </el-table>
-      </el-card>
-    </section>
   </div>
 </template>
 
@@ -380,10 +309,10 @@ onBeforeUnmount(() => {
   display: flex;
   justify-content: space-between;
   gap: 24px;
-  align-items: stretch;
+  align-items: flex-start;
   padding: 28px;
-  border-radius: 24px;
-  background: linear-gradient(180deg, #ffffff 0%, #f4f9ff 100%);
+  border-radius: 12px;
+  background: var(--panel-bg);
   border: 1px solid var(--line-color);
   box-shadow: var(--shadow-soft);
 }
@@ -401,39 +330,39 @@ onBeforeUnmount(() => {
 
 .banner-copy h2 {
   margin: 16px 0 10px;
-  font-size: 34px;
+  font-size: 20px;
   color: var(--text-main);
 }
 
 .banner-copy p {
-  max-width: 780px;
   margin: 0;
   line-height: 1.7;
   color: var(--text-secondary);
+  max-width: 640px;
 }
 
 .banner-score {
   min-width: 220px;
-  display: grid;
-  align-content: center;
-  gap: 8px;
-  padding: 22px;
-  border-radius: 18px;
-  background: #ffffff;
+  padding: 18px 22px;
+  border-radius: 10px;
   border: 1px solid var(--line-color);
+  background: #162033;
+  display: grid;
+  gap: 6px;
 }
 
-.banner-score span,
-.banner-score small,
-.metric-card span,
-.metric-card small {
+.banner-score span {
   color: var(--text-secondary);
+  font-size: 13px;
 }
 
 .banner-score strong {
-  font-size: 42px;
-  color: #35a66a;
-  line-height: 1;
+  font-size: 20px;
+  color: #4ade80;
+}
+
+.banner-score small {
+  color: var(--text-secondary);
 }
 
 .metric-grid {
@@ -442,83 +371,67 @@ onBeforeUnmount(() => {
   gap: 16px;
 }
 
-.metric-card {
+.metric-card :deep(.el-card__body) {
   display: grid;
-  gap: 10px;
-  padding: 20px;
-  border-radius: 18px;
-  background: #ffffff;
-  border: 1px solid var(--line-color);
-  box-shadow: var(--shadow-soft);
+  gap: 8px;
 }
 
-.metric-card strong {
+.metric-label {
+  color: var(--text-secondary);
+  font-size: 13px;
+}
+
+.metric-value {
   font-size: 30px;
-  line-height: 1;
+  color: var(--text-main);
 }
 
-.tone-blue strong {
-  color: var(--primary-color);
+.metric-value.tone-green {
+  color: #4ade80;
 }
 
-.tone-green strong {
-  color: #35a66a;
+.metric-value.tone-orange {
+  color: #fbbf24;
 }
 
-.tone-orange strong {
-  color: #f59e0b;
+.metric-value.tone-red {
+  color: #fb7185;
 }
 
-.tone-red strong {
-  color: #e06666;
+.metric-value.tone-blue {
+  color: #9aaac0;
 }
 
-.chart-grid,
-.table-grid {
+.metric-helper {
+  color: var(--text-secondary);
+  font-size: 12px;
+}
+
+.chart-grid {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 20px;
+  gap: 16px;
 }
 
 .chart-box {
-  height: 340px;
-  border-radius: 16px;
+  height: 320px;
 }
 
-.section-header {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 12px;
-}
-
-.score-text {
-  color: var(--primary-color);
-  font-size: 18px;
-}
-
-@media (max-width: 1280px) {
-  .metric-grid {
+@media (max-width: 1100px) {
+  .metric-grid,
+  .chart-grid {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
-
-  .chart-grid,
-  .table-grid {
-    grid-template-columns: 1fr;
-  }
 }
 
-@media (max-width: 900px) {
+@media (max-width: 720px) {
   .page-banner {
-    display: grid;
+    flex-direction: column;
   }
 
-  .metric-grid {
+  .metric-grid,
+  .chart-grid {
     grid-template-columns: 1fr;
-  }
-
-  .banner-score {
-    min-width: 0;
   }
 }
 </style>

@@ -1,0 +1,497 @@
+{
+  "trained_at": "2026-09-14 14:01:10",
+  "algo": "cnn_tcn",
+  "target_type": "delta",
+  "target": "A叶丝干燥出口叶丝含水率",
+  "train_batches": [
+    "07230-4-A-2501-023",
+    "07230-4-A-2501-024",
+    "07230-4-A-2502-010",
+    "07230-4-A-2502-011",
+    "07230-4-A-2503-015",
+    "07230-4-A-2503-016",
+    "07230-4-A-2504-010",
+    "07230-4-A-2504-020",
+    "07230-4-A-2505-008",
+    "07230-4-A-2505-009",
+    "07230-4-A-2506-015",
+    "07230-4-A-2506-016",
+    "07230-4-A-2507-018",
+    "07230-4-A-2507-022",
+    "07230-4-A-2508-010",
+    "07230-4-A-2508-011",
+    "07230-4-A-2509-022",
+    "07230-4-A-2509-023",
+    "07230-4-A-2510-015",
+    "07230-4-A-2510-016",
+    "07230-4-A-2511-010",
+    "07230-4-A-2511-011",
+    "07230-4-A-2512-025"
+  ],
+  "train_rows": 14444,
+  "cv_mae_best": 0.054319,
+  "cv_mae_persistence": 0.060608,
+  "cv_skill_pct": 10.38,
+  "source_experiment_id": "exp-20260906-162855-7b43c4",
+  "validation": {
+    "winner": "cnn_tcn",
+    "ranking": [
+      "cnn_tcn",
+      "persistence"
+    ],
+    "rankingRows": [
+      {
+        "algorithm": "cnn_tcn",
+        "mae": 0.054319,
+        "rmse": 0.068399,
+        "skillPct": 10.38,
+        "seconds": 55.85
+      },
+      {
+        "algorithm": "persistence",
+        "mae": 0.060608,
+        "rmse": 0.076387,
+        "skillPct": 0.0,
+        "seconds": 0.0
+      }
+    ],
+    "foldRows": [
+      {
+        "heldOut": "07230-4-A-2501-023",
+        "algorithm": "persistence",
+        "samples": 620,
+        "mae": 0.04781,
+        "rmse": 0.059367,
+        "seconds": 0.0
+      },
+      {
+        "heldOut": "07230-4-A-2501-023",
+        "algorithm": "cnn_tcn",
+        "samples": 620,
+        "mae": 0.041061,
+        "rmse": 0.050369,
+        "seconds": 4.11
+      },
+      {
+        "heldOut": "07230-4-A-2501-024",
+        "algorithm": "persistence",
+        "samples": 623,
+        "mae": 0.047392,
+        "rmse": 0.060211,
+        "seconds": 0.0
+      },
+      {
+        "heldOut": "07230-4-A-2501-024",
+        "algorithm": "cnn_tcn",
+        "samples": 623,
+        "mae": 0.041873,
+        "rmse": 0.053437,
+        "seconds": 2.62
+      },
+      {
+        "heldOut": "07230-4-A-2502-010",
+        "algorithm": "persistence",
+        "samples": 628,
+        "mae": 0.052404,
+        "rmse": 0.066151,
+        "seconds": 0.0
+      },
+      {
+        "heldOut": "07230-4-A-2502-010",
+        "algorithm": "cnn_tcn",
+        "samples": 628,
+        "mae": 0.044644,
+        "rmse": 0.05832,
+        "seconds": 2.33
+      },
+      {
+        "heldOut": "07230-4-A-2502-011",
+        "algorithm": "persistence",
+        "samples": 631,
+        "mae": 0.053401,
+        "rmse": 0.068056,
+        "seconds": 0.0
+      },
+      {
+        "heldOut": "07230-4-A-2502-011",
+        "algorithm": "cnn_tcn",
+        "samples": 631,
+        "mae": 0.047809,
+        "rmse": 0.058223,
+        "seconds": 2.15
+      },
+      {
+        "heldOut": "07230-4-A-2503-015",
+        "algorithm": "persistence",
+        "samples": 628,
+        "mae": 0.050347,
+        "rmse": 0.062701,
+        "seconds": 0.0
+      },
+      {
+        "heldOut": "07230-4-A-2503-015",
+        "algorithm": "cnn_tcn",
+        "samples": 628,
+        "mae": 0.044046,
+        "rmse": 0.05464,
+        "seconds": 2.12
+      },
+      {
+        "heldOut": "07230-4-A-2503-016",
+        "algorithm": "persistence",
+        "samples": 632,
+        "mae": 0.05856,
+        "rmse": 0.075471,
+        "seconds": 0.0
+      },
+      {
+        "heldOut": "07230-4-A-2503-016",
+        "algorithm": "cnn_tcn",
+        "samples": 632,
+        "mae": 0.05285,
+        "rmse": 0.067209,
+        "seconds": 2.38
+      },
+      {
+        "heldOut": "07230-4-A-2504-010",
+        "algorithm": "persistence",
+        "samples": 633,
+        "mae": 0.054044,
+        "rmse": 0.068851,
+        "seconds": 0.0
+      },
+      {
+        "heldOut": "07230-4-A-2504-010",
+        "algorithm": "cnn_tcn",
+        "samples": 633,
+        "mae": 0.048133,
+        "rmse": 0.061263,
+        "seconds": 2.66
+      },
+      {
+        "heldOut": "07230-4-A-2504-020",
+        "algorithm": "persistence",
+        "samples": 629,
+        "mae": 0.062558,
+        "rmse": 0.077668,
+        "seconds": 0.0
+      },
+      {
+        "heldOut": "07230-4-A-2504-020",
+        "algorithm": "cnn_tcn",
+        "samples": 629,
+        "mae": 0.060113,
+        "rmse": 0.074539,
+        "seconds": 2.11
+      },
+      {
+        "heldOut": "07230-4-A-2505-008",
+        "algorithm": "persistence",
+        "samples": 629,
+        "mae": 0.071935,
+        "rmse": 0.090557,
+        "seconds": 0.0
+      },
+      {
+        "heldOut": "07230-4-A-2505-008",
+        "algorithm": "cnn_tcn",
+        "samples": 629,
+        "mae": 0.101189,
+        "rmse": 0.127107,
+        "seconds": 2.21
+      },
+      {
+        "heldOut": "07230-4-A-2505-009",
+        "algorithm": "persistence",
+        "samples": 629,
+        "mae": 0.064946,
+        "rmse": 0.082164,
+        "seconds": 0.0
+      },
+      {
+        "heldOut": "07230-4-A-2505-009",
+        "algorithm": "cnn_tcn",
+        "samples": 629,
+        "mae": 0.059914,
+        "rmse": 0.075195,
+        "seconds": 2.63
+      },
+      {
+        "heldOut": "07230-4-A-2506-015",
+        "algorithm": "persistence",
+        "samples": 558,
+        "mae": 0.065948,
+        "rmse": 0.083306,
+        "seconds": 0.0
+      },
+      {
+        "heldOut": "07230-4-A-2506-015",
+        "algorithm": "cnn_tcn",
+        "samples": 558,
+        "mae": 0.066619,
+        "rmse": 0.083495,
+        "seconds": 2.54
+      },
+      {
+        "heldOut": "07230-4-A-2506-016",
+        "algorithm": "persistence",
+        "samples": 626,
+        "mae": 0.067877,
+        "rmse": 0.08484,
+        "seconds": 0.0
+      },
+      {
+        "heldOut": "07230-4-A-2506-016",
+        "algorithm": "cnn_tcn",
+        "samples": 626,
+        "mae": 0.05525,
+        "rmse": 0.068537,
+        "seconds": 2.38
+      },
+      {
+        "heldOut": "07230-4-A-2507-018",
+        "algorithm": "persistence",
+        "samples": 631,
+        "mae": 0.062136,
+        "rmse": 0.078247,
+        "seconds": 0.0
+      },
+      {
+        "heldOut": "07230-4-A-2507-018",
+        "algorithm": "cnn_tcn",
+        "samples": 631,
+        "mae": 0.054334,
+        "rmse": 0.070533,
+        "seconds": 2.07
+      },
+      {
+        "heldOut": "07230-4-A-2507-022",
+        "algorithm": "persistence",
+        "samples": 629,
+        "mae": 0.061377,
+        "rmse": 0.07805,
+        "seconds": 0.0
+      },
+      {
+        "heldOut": "07230-4-A-2507-022",
+        "algorithm": "cnn_tcn",
+        "samples": 629,
+        "mae": 0.051479,
+        "rmse": 0.0647,
+        "seconds": 2.06
+      },
+      {
+        "heldOut": "07230-4-A-2508-010",
+        "algorithm": "persistence",
+        "samples": 631,
+        "mae": 0.064138,
+        "rmse": 0.080925,
+        "seconds": 0.0
+      },
+      {
+        "heldOut": "07230-4-A-2508-010",
+        "algorithm": "cnn_tcn",
+        "samples": 631,
+        "mae": 0.054066,
+        "rmse": 0.068924,
+        "seconds": 2.12
+      },
+      {
+        "heldOut": "07230-4-A-2508-011",
+        "algorithm": "persistence",
+        "samples": 626,
+        "mae": 0.059548,
+        "rmse": 0.075488,
+        "seconds": 0.0
+      },
+      {
+        "heldOut": "07230-4-A-2508-011",
+        "algorithm": "cnn_tcn",
+        "samples": 626,
+        "mae": 0.04848,
+        "rmse": 0.06143,
+        "seconds": 2.51
+      },
+      {
+        "heldOut": "07230-4-A-2509-022",
+        "algorithm": "persistence",
+        "samples": 633,
+        "mae": 0.071035,
+        "rmse": 0.090667,
+        "seconds": 0.0
+      },
+      {
+        "heldOut": "07230-4-A-2509-022",
+        "algorithm": "cnn_tcn",
+        "samples": 633,
+        "mae": 0.063182,
+        "rmse": 0.07835,
+        "seconds": 2.36
+      },
+      {
+        "heldOut": "07230-4-A-2509-023",
+        "algorithm": "persistence",
+        "samples": 646,
+        "mae": 0.071328,
+        "rmse": 0.088574,
+        "seconds": 0.0
+      },
+      {
+        "heldOut": "07230-4-A-2509-023",
+        "algorithm": "cnn_tcn",
+        "samples": 646,
+        "mae": 0.057762,
+        "rmse": 0.073277,
+        "seconds": 1.98
+      },
+      {
+        "heldOut": "07230-4-A-2510-015",
+        "algorithm": "persistence",
+        "samples": 637,
+        "mae": 0.070025,
+        "rmse": 0.087224,
+        "seconds": 0.0
+      },
+      {
+        "heldOut": "07230-4-A-2510-015",
+        "algorithm": "cnn_tcn",
+        "samples": 637,
+        "mae": 0.056167,
+        "rmse": 0.071478,
+        "seconds": 2.52
+      },
+      {
+        "heldOut": "07230-4-A-2510-016",
+        "algorithm": "persistence",
+        "samples": 637,
+        "mae": 0.057981,
+        "rmse": 0.073134,
+        "seconds": 0.0
+      },
+      {
+        "heldOut": "07230-4-A-2510-016",
+        "algorithm": "cnn_tcn",
+        "samples": 637,
+        "mae": 0.046714,
+        "rmse": 0.059676,
+        "seconds": 2.58
+      },
+      {
+        "heldOut": "07230-4-A-2511-010",
+        "algorithm": "persistence",
+        "samples": 636,
+        "mae": 0.062373,
+        "rmse": 0.078602,
+        "seconds": 0.0
+      },
+      {
+        "heldOut": "07230-4-A-2511-010",
+        "algorithm": "cnn_tcn",
+        "samples": 636,
+        "mae": 0.059601,
+        "rmse": 0.073863,
+        "seconds": 2.65
+      },
+      {
+        "heldOut": "07230-4-A-2511-011",
+        "algorithm": "persistence",
+        "samples": 640,
+        "mae": 0.067583,
+        "rmse": 0.086302,
+        "seconds": 0.0
+      },
+      {
+        "heldOut": "07230-4-A-2511-011",
+        "algorithm": "cnn_tcn",
+        "samples": 640,
+        "mae": 0.053908,
+        "rmse": 0.069585,
+        "seconds": 2.46
+      },
+      {
+        "heldOut": "07230-4-A-2512-025",
+        "algorithm": "persistence",
+        "samples": 632,
+        "mae": 0.049233,
+        "rmse": 0.060356,
+        "seconds": 0.0
+      },
+      {
+        "heldOut": "07230-4-A-2512-025",
+        "algorithm": "cnn_tcn",
+        "samples": 632,
+        "mae": 0.040132,
+        "rmse": 0.049033,
+        "seconds": 2.3
+      }
+    ],
+    "folds": [
+      "07230-4-A-2501-023",
+      "07230-4-A-2501-024",
+      "07230-4-A-2502-010",
+      "07230-4-A-2502-011",
+      "07230-4-A-2503-015",
+      "07230-4-A-2503-016",
+      "07230-4-A-2504-010",
+      "07230-4-A-2504-020",
+      "07230-4-A-2505-008",
+      "07230-4-A-2505-009",
+      "07230-4-A-2506-015",
+      "07230-4-A-2506-016",
+      "07230-4-A-2507-018",
+      "07230-4-A-2507-022",
+      "07230-4-A-2508-010",
+      "07230-4-A-2508-011",
+      "07230-4-A-2509-022",
+      "07230-4-A-2509-023",
+      "07230-4-A-2510-015",
+      "07230-4-A-2510-016",
+      "07230-4-A-2511-010",
+      "07230-4-A-2511-011",
+      "07230-4-A-2512-025"
+    ],
+    "validBatches": [
+      "07230-4-A-2501-023",
+      "07230-4-A-2501-024",
+      "07230-4-A-2502-010",
+      "07230-4-A-2502-011",
+      "07230-4-A-2503-015",
+      "07230-4-A-2503-016",
+      "07230-4-A-2504-010",
+      "07230-4-A-2504-020",
+      "07230-4-A-2505-008",
+      "07230-4-A-2505-009",
+      "07230-4-A-2506-015",
+      "07230-4-A-2506-016",
+      "07230-4-A-2507-018",
+      "07230-4-A-2507-022",
+      "07230-4-A-2508-010",
+      "07230-4-A-2508-011",
+      "07230-4-A-2509-022",
+      "07230-4-A-2509-023",
+      "07230-4-A-2510-015",
+      "07230-4-A-2510-016",
+      "07230-4-A-2511-010",
+      "07230-4-A-2511-011",
+      "07230-4-A-2512-025"
+    ],
+    "skippedBatches": [],
+    "algorithmErrors": {},
+    "config": {
+      "mode": "full",
+      "epochs": 6,
+      "lookback": 64,
+      "sameTestPoints": true,
+      "note": "传统模型使用因果工程特征，深度模型使用相对历史窗口；测试批次、时间点与目标完全一致"
+    }
+  },
+  "lookback": 64,
+  "model_format": "torch",
+  "scale": 0.09638174623250961,
+  "model_config": {
+    "lookback": 64
+  },
+  "version": "v20260914-1",
+  "process_key": "drying",
+  "horizon_seconds": 60
+}

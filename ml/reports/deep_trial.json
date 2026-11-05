@@ -1,0 +1,130 @@
+{
+  "trainedAt": "2026-07-26 15:06:46",
+  "note": "PatchTST 轻量版试炼；模型未入库，仅评估是否值得进入候选池",
+  "results": [
+    {
+      "processKey": "drying",
+      "horizonSeconds": 60,
+      "config": {
+        "lookback": 64,
+        "patchLen": 8,
+        "dModel": 64,
+        "layers": 2,
+        "epochs": 8,
+        "folds": 5
+      },
+      "folds": [
+        {
+          "heldOut": "07230-4-A-2501-023",
+          "nTest": 620,
+          "maePersistence": 0.0478,
+          "maeRidge": 0.0431,
+          "maePatchTST": 0.0455,
+          "seconds": 19.0
+        },
+        {
+          "heldOut": "07230-4-A-2503-015",
+          "nTest": 628,
+          "maePersistence": 0.0503,
+          "maeRidge": 0.0477,
+          "maePatchTST": 0.0515,
+          "seconds": 18.8
+        },
+        {
+          "heldOut": "07230-4-A-2505-008",
+          "nTest": 629,
+          "maePersistence": 0.0719,
+          "maeRidge": 0.072,
+          "maePatchTST": 0.0874,
+          "seconds": 15.9
+        },
+        {
+          "heldOut": "07230-4-A-2507-018",
+          "nTest": 631,
+          "maePersistence": 0.0621,
+          "maeRidge": 0.0527,
+          "maePatchTST": 0.059,
+          "seconds": 16.9
+        },
+        {
+          "heldOut": "07230-4-A-2509-022",
+          "nTest": 633,
+          "maePersistence": 0.071,
+          "maeRidge": 0.0643,
+          "maePatchTST": 0.0689,
+          "seconds": 16.4
+        }
+      ],
+      "mean": {
+        "maePersistence": 0.0606,
+        "maeRidge": 0.056,
+        "maePatchTST": 0.0625
+      },
+      "skillPctPatchTST": -3.1,
+      "skillPctRidge": 7.6,
+      "verdict": "ridge"
+    },
+    {
+      "processKey": "flavoring",
+      "horizonSeconds": 60,
+      "config": {
+        "lookback": 64,
+        "patchLen": 8,
+        "dModel": 64,
+        "layers": 2,
+        "epochs": 8,
+        "folds": 5
+      },
+      "folds": [
+        {
+          "heldOut": "07230-4-A-2501-023",
+          "nTest": 250,
+          "maePersistence": 0.0113,
+          "maeRidge": 0.0102,
+          "maePatchTST": 0.0232,
+          "seconds": 6.9
+        },
+        {
+          "heldOut": "07230-4-A-2503-015",
+          "nTest": 253,
+          "maePersistence": 0.0111,
+          "maeRidge": 0.0097,
+          "maePatchTST": 0.0244,
+          "seconds": 7.4
+        },
+        {
+          "heldOut": "07230-4-A-2505-008",
+          "nTest": 253,
+          "maePersistence": 0.0217,
+          "maeRidge": 0.0184,
+          "maePatchTST": 0.0356,
+          "seconds": 7.2
+        },
+        {
+          "heldOut": "07230-4-A-2507-018",
+          "nTest": 252,
+          "maePersistence": 0.0278,
+          "maeRidge": 0.0262,
+          "maePatchTST": 0.0388,
+          "seconds": 7.1
+        },
+        {
+          "heldOut": "07230-4-A-2509-022",
+          "nTest": 267,
+          "maePersistence": 0.0271,
+          "maeRidge": 0.0252,
+          "maePatchTST": 0.0311,
+          "seconds": 7.1
+        }
+      ],
+      "mean": {
+        "maePersistence": 0.0198,
+        "maeRidge": 0.0179,
+        "maePatchTST": 0.0306
+      },
+      "skillPctPatchTST": -54.5,
+      "skillPctRidge": 9.6,
+      "verdict": "ridge"
+    }
+  ]
+}

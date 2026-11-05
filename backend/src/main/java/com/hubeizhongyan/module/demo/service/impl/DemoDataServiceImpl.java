@@ -42,8 +42,10 @@ public class DemoDataServiceImpl implements DemoDataService {
     private static final DateTimeFormatter FULL_TIME_FORMATTER = DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm:ss");
     private static final DateTimeFormatter SHORT_TIME_FORMATTER = DateTimeFormatter.ofPattern("MM-dd HH:mm");
 
+    // 等级按变异系数分档；均值为 0 时变异系数无定义，返回 N/A 而非误判为最差档
     private static final String QUALITY_LEVEL_CASE = """
         CASE
+            WHEN AVG(ABS(s.stddev_value / NULLIF(ABS(s.avg_value), 0))) IS NULL THEN 'N/A'
             WHEN AVG(ABS(s.stddev_value / NULLIF(ABS(s.avg_value), 0))) < 0.02 THEN 'A'
             WHEN AVG(ABS(s.stddev_value / NULLIF(ABS(s.avg_value), 0))) < 0.05 THEN 'B'
             ELSE 'C'
@@ -76,7 +78,8 @@ public class DemoDataServiceImpl implements DemoDataService {
         Long variableCount = jdbcTemplate.queryForObject("SELECT COUNT(*) FROM dim_process_metric", Long.class);
         Long batchCount = jdbcTemplate.queryForObject("SELECT COUNT(*) FROM (SELECT DISTINCT process_id, batch_no FROM fact_process_metric_value) t", Long.class);
         Long dataPointCount = jdbcTemplate.queryForObject("SELECT COUNT(*) FROM fact_process_metric_value", Long.class);
-        List<String> processNames = businessProcessRegistry.listAll().stream().map(BusinessProcessDefinition::processName).toList();
+        List<String> processNames = jdbcTemplate.queryForList(
+            "SELECT process_name FROM process_info ORDER BY id", String.class);
         return DemoOverviewResponse.builder()
             .processCount((long) processNames.size())
             .variableCount(variableCount == null ? 0L : variableCount)
@@ -88,64 +91,77 @@ public class DemoDataServiceImpl implements DemoDataService {
 
     @Override
     public List<ProcessOptionResponse> listProcesses() {
-        return businessProcessRegistry.listAll().stream()
-            .map(definition -> ProcessOptionResponse.builder()
-                .id(definition.id())
-                .processName(definition.processName())
-                .build())
-            .toList();
+        // 工序主数据以 process_info 表为准（启动时由内置注册表播种，此后以库内为真）
+        return jdbcTemplate.query(
+            "SELECT id, process_name FROM process_info ORDER BY id",
+            (rs, rowNum) -> ProcessOptionResponse.builder()
+                .id(rs.getLong("id"))
+                .processName(rs.getString("process_name"))
+                .build());
     }
 
     @Override
     public List<VariableOptionResponse> listVariables(Long processId, String batchId) {
         BusinessProcessDefinition definition = businessProcessRegistry.getById(processId);
+        String metricNamePattern = "%" + definition.processName() + "%";
         if (StringUtils.hasText(batchId)) {
             return jdbcTemplate.query(
                 """
-                SELECT f.metric_code,
-                       COALESCE(MAX(m.metric_name), MAX(f.metric_name), f.metric_code) AS metric_name,
+                SELECT s.metric_code,
+                       COALESCE(MAX(s.metric_name), MAX(m.metric_name), s.metric_code) AS metric_name,
                        MIN(COALESCE(m.metric_order, m.id, 999999)) AS sort_order
-                FROM fact_process_metric_value f
+                FROM ads_batch_metric_stat s
                 LEFT JOIN dim_process_metric m
-                  ON m.process_id = f.process_id
-                 AND m.metric_code = f.metric_code
-                WHERE f.process_id = ? AND f.batch_no = ?
-                GROUP BY f.metric_code
-                ORDER BY sort_order, f.metric_code
+                  ON m.process_id = s.process_id
+                 AND m.metric_code = s.metric_code
+                WHERE s.process_id = ?
+                  AND s.batch_no = ?
+                  AND s.metric_name LIKE ?
+                GROUP BY s.metric_code
+                ORDER BY sort_order, s.metric_code
                 """,
                 (rs, rowNum) -> VariableOptionResponse.builder()
                     .id(rs.getString("metric_code"))
                     .variableName(rs.getString("metric_name"))
-                    .unit(definition.processName())
+                    .unit("")  // 正式库暂无单位字段，留空由前端按需展示，不再冒用工序名
                     .build(),
                 processId,
-                batchId
+                batchId,
+                metricNamePattern
             );
         }
         return jdbcTemplate.query(
             """
-            SELECT metric_code, metric_name
-            FROM dim_process_metric
-            WHERE process_id = ?
-            ORDER BY COALESCE(metric_order, id), metric_code
+            SELECT s.metric_code,
+                   COALESCE(MAX(s.metric_name), MAX(m.metric_name), s.metric_code) AS metric_name,
+                   MIN(COALESCE(m.metric_order, m.id, 999999)) AS sort_order
+            FROM ads_batch_metric_stat s
+            LEFT JOIN dim_process_metric m
+              ON m.process_id = s.process_id
+             AND m.metric_code = s.metric_code
+            WHERE s.process_id = ?
+              AND s.metric_name LIKE ?
+            GROUP BY s.metric_code
+            ORDER BY sort_order, s.metric_code
             """,
             (rs, rowNum) -> VariableOptionResponse.builder()
                 .id(rs.getString("metric_code"))
                 .variableName(rs.getString("metric_name"))
-                .unit(definition.processName())
+                .unit("")  // 正式库暂无单位字段，留空由前端按需展示，不再冒用工序名
                 .build(),
-            processId
+            processId,
+            metricNamePattern
         );
     }
 
     @Override
     public List<BatchOptionResponse> listBatches(Long processId) {
-        businessProcessRegistry.getById(processId);
+        BusinessProcessDefinition definition = businessProcessRegistry.getById(processId);
         String sql = """
             SELECT s.batch_no,
                    %s AS quality_level
             FROM ads_batch_metric_stat s
-            WHERE s.process_id = ?
+            WHERE s.process_id = ? AND s.metric_name LIKE ?
             GROUP BY s.batch_no
             ORDER BY MAX(s.end_time) DESC
             """.formatted(QUALITY_LEVEL_CASE);
@@ -156,7 +172,8 @@ public class DemoDataServiceImpl implements DemoDataService {
                 .batchCode(rs.getString("batch_no"))
                 .qualityLevel(rs.getString("quality_level"))
                 .build(),
-            processId
+            processId,
+            "%" + definition.processName() + "%"
         );
     }
 
@@ -187,7 +204,7 @@ public class DemoDataServiceImpl implements DemoDataService {
             WHERE s.batch_no = ? AND s.process_id = ?
             GROUP BY s.batch_no
             """.formatted(QUALITY_LEVEL_CASE);
-        BatchDetailResponse response = jdbcTemplate.queryForObject(
+        BatchDetailResponse response = jdbcTemplate.query(
             sql,
             (rs, rowNum) -> BatchDetailResponse.builder()
                 .batchId(rs.getString("batch_no"))
@@ -204,7 +221,7 @@ public class DemoDataServiceImpl implements DemoDataService {
                 .build(),
             batchId,
             processId
-        );
+        ).stream().findFirst().orElse(null);
         if (response == null) {
             throw new BusinessException("未找到对应批次明细");
         }
@@ -493,13 +510,28 @@ public class DemoDataServiceImpl implements DemoDataService {
     }
 
     private String queryMetricName(Long processId, String metricCode) {
-        String metricName = jdbcTemplate.queryForObject(
-            "SELECT metric_name FROM dim_process_metric WHERE process_id = ? AND metric_code = ?",
+        List<String> metricNames = jdbcTemplate.queryForList(
+            """
+            SELECT metric_name
+            FROM ads_batch_metric_stat
+            WHERE process_id = ? AND metric_code = ? AND metric_name IS NOT NULL
+            ORDER BY end_time DESC
+            LIMIT 1
+            """,
             String.class,
             processId,
             metricCode
         );
-        return metricName == null ? metricCode : metricName;
+        if (!metricNames.isEmpty()) {
+            return metricNames.get(0);
+        }
+        metricNames = jdbcTemplate.queryForList(
+            "SELECT metric_name FROM dim_process_metric WHERE process_id = ? AND metric_code = ? LIMIT 1",
+            String.class,
+            processId,
+            metricCode
+        );
+        return metricNames.isEmpty() || metricNames.get(0) == null ? metricCode : metricNames.get(0);
     }
 
     private BusinessProcessDefinition resolveProcessByBatch(String batchId) {

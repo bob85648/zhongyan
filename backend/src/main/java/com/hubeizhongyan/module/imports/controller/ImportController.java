@@ -32,10 +32,18 @@ public class ImportController {
 
     // 文件导入入口由开发者 czd 对接：当前用于演示“上传 -> 生成任务 -> 产出批次”的最小闭环。
     @PostMapping("/upload")
-    public ApiResponse<UploadImportResponse> upload(
-        @RequestParam Long processId,
+    public ApiResponse<?> upload(
+        @RequestParam(required = false) Long processId,
+        @RequestParam(defaultValue = "analysis") String purpose,
         @RequestParam MultipartFile file
     ) {
+        if ("evaluation".equals(purpose)) {
+            return ApiResponse.success("回放验证文件已保存，不加入训练数据区", importDemoService.uploadEvaluation(file));
+        }
+        if (!"analysis".equals(purpose)) {
+            throw new com.hubeizhongyan.common.exception.BusinessException("不支持的导入用途");
+        }
+        // processId 仅作为表头无法识别工序时的兜底；正常情况按文件自动识别
         return ApiResponse.success(importDemoService.upload(processId, file));
     }
 
