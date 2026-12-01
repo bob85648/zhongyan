@@ -1,22 +1,12 @@
-/**
- * 文件名称：router
- * 文件说明：前端路由入口文件，负责组织分析概览、批次分析、质量分析、导入任务、
- * 工序管理和数据类别管理等业务页面。
- * 主要职责：
- * 1. 定义系统路由结构。
- * 2. 配置页面标题与描述元信息。
- * 3. 为布局导航提供统一的页面入口。
- * 开发者：czd
- */
 import { createRouter, createWebHistory } from 'vue-router'
-import BatchAnalysisView from '@/views/batches/BatchAnalysisView.vue'
-import DataGovernanceView from '@/views/governance/DataGovernanceView.vue'
-import HomeView from '@/views/home/HomeView.vue'
-import ImportView from '@/views/imports/ImportView.vue'
 import LayoutView from '@/views/layout/LayoutView.vue'
-import ProcessManagementView from '@/views/processes/ProcessManagementView.vue'
-import QualityAnalysisView from '@/views/quality/QualityAnalysisView.vue'
-import VariableManagementView from '@/views/variables/VariableManagementView.vue'
+import OverviewView from '@/views/overview/OverviewView.vue'
+import ProcessView from '@/views/process/ProcessView.vue'
+import LinkageView from '@/views/linkage/LinkageView.vue'
+import QualityView from '@/views/quality/QualityView.vue'
+import GovernanceView from '@/views/governance/GovernanceView.vue'
+import MasterView from '@/views/master/MasterView.vue'
+import ForecastView from '@/views/forecast/ForecastView.vue'
 
 const router = createRouter({
   history: createWebHistory(),
@@ -25,69 +15,13 @@ const router = createRouter({
       path: '/',
       component: LayoutView,
       children: [
-        {
-          path: '',
-          name: 'home',
-          component: HomeView,
-          meta: {
-            title: '分析概览',
-            description: '查看历史测试数据概览、批次趋势与多批次对比结果。',
-          },
-        },
-        {
-          path: 'batches',
-          name: 'batches',
-          component: BatchAnalysisView,
-          meta: {
-            title: '批次分析',
-            description: '按工序、批次和变量查看正式库的单批次趋势分析与异常点明细。',
-          },
-        },
-        {
-          path: 'quality',
-          name: 'quality',
-          component: QualityAnalysisView,
-          meta: {
-            title: '质量分析',
-            description: '从质量等级维度分析不同批次的均值、波动、缺失率与异常率表现。',
-          },
-        },
-        {
-          path: 'imports',
-          name: 'imports',
-          component: ImportView,
-          meta: {
-            title: '导入任务',
-            description: '上传演示文件并生成新的批次、时序点和统计结果。',
-          },
-        },
-        {
-          path: 'data-governance',
-          name: 'data-governance',
-          component: DataGovernanceView,
-          meta: {
-            title: '数据治理',
-            description: '查看数据资产、质量评分、规则命中和整改任务，快速掌握历史生产数据治理状态。',
-          },
-        },
-        {
-          path: 'process-management',
-          name: 'process-management',
-          component: ProcessManagementView,
-          meta: {
-            title: '工序管理',
-            description: '查看当前纳入正式库分析范围的工序主数据、数据规模与采集覆盖情况。',
-          },
-        },
-        {
-          path: 'variable-management',
-          name: 'variable-management',
-          component: VariableManagementView,
-          meta: {
-            title: '数据类别管理',
-            description: '按工序查看正式库数据类别编码、名称、覆盖规模和数据类别统计画像。',
-          },
-        },
+        { path: '', name: 'overview', component: OverviewView, meta: { title: '制丝总览看板', description: '全链路工序、批次规模、关键水分指标、季节分层与车间环境概览。' } },
+        { path: 'process', name: 'process', component: ProcessView, meta: { title: '工序过程分析', description: '按工序、牌号、批次查看测点稳态统计、单批次时序趋势与多批次对比。' } },
+        { path: 'linkage', name: 'linkage', component: LinkageView, meta: { title: '水分链路追溯', description: '同批次跨工序水分曲线串联，并与成品烟支水分对照（风选出口口径优先）。' } },
+        { path: 'quality', name: 'quality', component: QualityView, meta: { title: '质量指标分析', description: '按牌号、季节、批次统计均值、波动、缺失率与达标率。' } },
+        { path: 'governance', name: 'governance', component: GovernanceView, meta: { title: '数据治理台账', description: '测点清单、稳态与缺失占比、修正值台账、环境覆盖与脏批次号标记。' } },
+        { path: 'master', name: 'master', component: MasterView, meta: { title: '基础数据字典', description: '工序、牌号、测点与水分仪修正值主数据查询。' } },
+        { path: 'forecast', name: 'forecast', component: ForecastView, meta: { title: '水分预测模型', description: '本期预留入口，时序预测模型后续接入。' } },
       ],
     },
   ],

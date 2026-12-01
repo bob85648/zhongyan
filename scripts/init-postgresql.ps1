@@ -1,4 +1,4 @@
-<#
+﻿<#
  .SYNOPSIS
  Initialize the PostgreSQL database for the hbzy project.
 
@@ -19,12 +19,18 @@ param(
     [int]$Port = 5432,
     [string]$Database = "hbzy",
     [string]$Username = "postgres",
-    [string]$Password = "123456",
+    [string]$Password = "",
     [string]$SourceSql = "",
     [string]$SchemaSql = ""
 )
 
 $ErrorActionPreference = "Stop"
+
+if ([string]::IsNullOrWhiteSpace($Password)) { $Password = $env:HBZY_DB_PASSWORD }
+if ([string]::IsNullOrWhiteSpace($Password)) { $Password = $env:PGPASSWORD }
+if ([string]::IsNullOrWhiteSpace($Password)) {
+    throw "Please provide the database password via -Password or environment variable HBZY_DB_PASSWORD."
+}
 
 function Resolve-PsqlPath {
     $candidates = @(

@@ -26,3 +26,8 @@ logs/
 .env.local
 .env.*.local
 application-local.yml
+
+# 清洗产物（由 scripts/etl/clean_dataset.py 再生成，不入库）
+data/cleaned/
+# 盘点产物（含真实批次与生产统计，仅保留本地，不入库）
+data/inventory/

@@ -5,9 +5,9 @@ spring:
   application:
     name: historical-analysis-backend
   datasource:
-    url: jdbc:postgresql://${HBZY_DB_HOST:localhost}:${HBZY_DB_PORT:5432}/${HBZY_DB_NAME:hbzy}
+    url: jdbc:postgresql://${HBZY_DB_HOST:localhost}:${HBZY_DB_PORT:5434}/${HBZY_DB_NAME:hbzy}
     username: ${HBZY_DB_USERNAME:postgres}
-    password: ${HBZY_DB_PASSWORD:123456}
+    password: ${HBZY_DB_PASSWORD}
     driver-class-name: org.postgresql.Driver
   sql:
     init:
@@ -39,9 +39,9 @@ springdoc:
 
 app:
   system:
-    name: 武汉中烟历史数据分析系统
-    version: 0.0.1
+    name: 襄阳卷烟厂制丝水分链路分析系统
+    version: 0.1.0
   business:
     process-id: 1
-    process-code: PROC_DRY
-    process-name: 叶丝干燥工序
+    process-code: PROC_LOOSE_REMOIST
+    process-name: 松散回潮工序

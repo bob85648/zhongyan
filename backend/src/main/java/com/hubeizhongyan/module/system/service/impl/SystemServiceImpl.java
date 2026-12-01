@@ -31,7 +31,7 @@ public class SystemServiceImpl implements SystemService {
             .systemName(systemName)
             .systemVersion(systemVersion)
             .environment(environment)
-            .description("面向烟草制造历史工序指标数据分析与展示的企业级开发框架")
+            .description("襄阳卷烟厂制丝工序水分链路、质量指标与数据治理展示系统")
             .build();
     }
 }
