@@ -25,11 +25,9 @@ public class MasterServiceImpl implements MasterService {
 
     @Override
     public List<Map<String, Object>> listBrands() {
-        String sql = "SELECT brand_code, SUM(batch_count) AS batch_count FROM ("
-            + "  SELECT brand_code, count(*) AS batch_count FROM fact_batch WHERE brand_code IS NOT NULL GROUP BY brand_code "
-            + "  UNION ALL "
-            + "  SELECT brand_code, count(*) AS batch_count FROM fact_finished_moisture WHERE brand_code IS NOT NULL GROUP BY brand_code"
-            + ") t GROUP BY brand_code ORDER BY batch_count DESC";
+        // 牌号字典只取制丝工序侧（本牌号 07230）；成品水分表中的其他成品牌号不纳入对照与筛选。
+        String sql = "SELECT brand_code, count(*) AS batch_count "
+            + "FROM fact_batch WHERE brand_code IS NOT NULL GROUP BY brand_code ORDER BY batch_count DESC";
         return jdbcTemplate.queryForList(sql);
     }
 

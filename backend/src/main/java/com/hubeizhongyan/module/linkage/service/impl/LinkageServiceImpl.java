@@ -30,7 +30,8 @@ public class LinkageServiceImpl implements LinkageService {
                 + "MAX(f.moisture) AS finished_moisture "
                 + "FROM fact_batch_link l "
                 + "JOIN fact_batch b ON b.batch_no = l.batch_no AND b.process_id = l.process_id "
-                + "LEFT JOIN fact_finished_moisture f ON f.batch_no = l.batch_no ");
+                + "LEFT JOIN fact_finished_moisture f ON f.batch_no = l.batch_no "
+                + "AND EXISTS (SELECT 1 FROM fact_batch b2 WHERE b2.batch_no = f.batch_no) ");
         List<Object> args = new ArrayList<>();
         if (StringUtils.hasText(brand)) {
             sql.append("WHERE b.brand_code = ? ");
@@ -81,7 +82,8 @@ public class LinkageServiceImpl implements LinkageService {
         }
 
         List<Map<String, Object>> finished = jdbcTemplate.queryForList(
-            "SELECT brand_code, moisture FROM fact_finished_moisture WHERE batch_no = ? LIMIT 1",
+            "SELECT f.brand_code, f.moisture FROM fact_finished_moisture f "
+                + "WHERE f.batch_no = ? AND EXISTS (SELECT 1 FROM fact_batch b WHERE b.batch_no = f.batch_no) LIMIT 1",
             batchNo);
         Map<String, Object> out = new HashMap<>();
         out.put("batch_no", batchNo);

@@ -29,7 +29,10 @@ public class OverviewServiceImpl implements OverviewService {
         out.put("process_count", jdbcTemplate.queryForObject("SELECT COUNT(*) FROM dim_process", Integer.class));
         out.put("batch_count", jdbcTemplate.queryForObject("SELECT COUNT(*) FROM fact_batch", Integer.class));
         out.put("metric_count", jdbcTemplate.queryForObject("SELECT COUNT(*) FROM dim_metric", Integer.class));
-        out.put("finished_count", jdbcTemplate.queryForObject("SELECT COUNT(*) FROM fact_finished_moisture", Integer.class));
+        // 成品对照只统计属于本牌号制丝批次的成品记录，成品表中其他成品牌号不计入。
+        out.put("finished_count", jdbcTemplate.queryForObject(
+            "SELECT COUNT(*) FROM fact_finished_moisture f WHERE EXISTS ("
+                + "SELECT 1 FROM fact_batch b WHERE b.batch_no = f.batch_no)", Integer.class));
         out.put("steady_points", jdbcTemplate.queryForObject("SELECT COALESCE(SUM(steady_count), 0) FROM agg_batch_metric", Long.class));
         out.put("linked_count", jdbcTemplate.queryForObject(
             "SELECT COUNT(*) FROM fact_batch_link WHERE matched_finished", Integer.class));

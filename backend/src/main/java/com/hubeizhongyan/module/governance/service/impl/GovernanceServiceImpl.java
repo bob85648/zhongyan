@@ -38,8 +38,10 @@ public class GovernanceServiceImpl implements GovernanceService {
             "SELECT COUNT(DISTINCT room_name) FROM agg_env_daily", Integer.class));
         out.put("env_days", jdbcTemplate.queryForObject(
             "SELECT COUNT(*) FROM agg_env_daily", Integer.class));
+        // 成品对照只统计属于本牌号制丝批次的成品记录，成品表中其他成品牌号不计入。
         out.put("finished_count", jdbcTemplate.queryForObject(
-            "SELECT COUNT(*) FROM fact_finished_moisture", Integer.class));
+            "SELECT COUNT(*) FROM fact_finished_moisture f WHERE EXISTS ("
+                + "SELECT 1 FROM fact_batch b WHERE b.batch_no = f.batch_no)", Integer.class));
         out.put("link_total", jdbcTemplate.queryForObject(
             "SELECT COUNT(*) FROM fact_batch_link", Integer.class));
         out.put("link_matched", jdbcTemplate.queryForObject(
@@ -78,10 +80,12 @@ public class GovernanceServiceImpl implements GovernanceService {
 
     @Override
     public List<Map<String, Object>> dirtyBatches() {
+        // 只列本牌号制丝批次对应的成品记录；成品表中其他成品牌号不纳入台账对照。
         return jdbcTemplate.queryForList(
-            "SELECT brand_code AS brand_code, batch_no AS batch_no, moisture "
-                + "FROM fact_finished_moisture "
-                + "WHERE batch_no !~ '^[0-9]{5}-[0-9]-[AB]-[0-9]{4}-[0-9]{3}$' "
-                + "ORDER BY batch_no");
+            "SELECT f.brand_code AS brand_code, f.batch_no AS batch_no, f.moisture AS moisture "
+                + "FROM fact_finished_moisture f "
+                + "WHERE EXISTS (SELECT 1 FROM fact_batch b WHERE b.batch_no = f.batch_no) "
+                + "AND f.batch_no !~ '^[0-9]{5}-[0-9]-[AB]-[0-9]{4}-[0-9]{3}$' "
+                + "ORDER BY f.batch_no");
     }
 }
