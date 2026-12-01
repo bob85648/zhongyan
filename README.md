@@ -1,74 +1,100 @@
-# hubeizhongyan
+# 襄阳卷烟厂制丝水分链路分析系统
 
-武汉中烟历史传感器数据分析与展示系统。
+面向制丝生产的水分数据治理与统计展示平台：覆盖**松散回潮 → 烟片加料 → 烟丝加香 → 叶丝干燥**四道工序全链路，并与成品烟支水分做对照。本期完成数据清洗、入库与只读统计展示，时序预测模型预留独立入口，后续离线训练后接入。
 
-- `backend`：Spring Boot 3.3.5 + Maven + MyBatis-Plus（JDK 17）
-- `frontend`：Vue 3 + TypeScript + Vite + Element Plus + Pinia + Vue Router
-- 数据库：PostgreSQL（本机已验证为 PostgreSQL 18，端口 `5434`，账号 `postgres`，口令通过环境变量 `HBZY_DB_PASSWORD` 提供，库名 `hbzy`）
+## 功能模块
 
-> 说明：仓库早期版本内置过 H2 演示库，当前后端正式表模型与 SQL 方言均已切到 PostgreSQL；H2 相关配置仅保留在单元测试中。
-
-## 本机环境基线（已验证）
-
-| 组件 | 本机版本 / 路径 | 备注 |
+| 模块 | 路由前缀 | 说明 |
 | --- | --- | --- |
-| JDK | 17.0.16，`D:\jdk17` | 项目 `java.version=17`，IDEA 与打包均用 17，勿用 PATH 上的 JDK 21 |
-| Maven | 3.9.11，`D:\apache-maven-3.9.11` | 全局已配置阿里云镜像 |
-| Node | nvm-windows 管理，当前激活 v22.18.0（npm 10.9.3）；**切勿用 v14**（Vite 5 用到 `??=` 语法，v14 会报 `Unexpected token '??='`） | npm 源为 npmmirror |
-| PostgreSQL | 18，`D:\PostSQL18` | 服务名 `postgresql-x64-18`，监听 `localhost:5434` |
-| 后端端口 | `8080` | 前端代理 `/api` 到 `http://localhost:8080` |
-| 前端端口 | `5173` | 访问入口 `http://localhost:5173/` |
+| 制丝总览看板 | `/api/overview` | 批次/测点/稳态点数/链路匹配/环境概览，工序关键水分指标与季节分层对比 |
+| 工序过程分析 | `/api/process` | 批次下钻、单测点稳态趋势、多批次均值对比、批次×测点稳态统计 |
+| 水分链路追溯 | `/api/linkage` | 同批次跨工序水分曲线串联，固定四工序骨架，缺数据节点补空并对照成品水分 |
+| 质量指标分析 | `/api/quality` | 均值、波动（标准差）、缺失率、达标率，分牌号排名与明细 |
+| 数据治理台账 | `/api/governance` | 测点台账、启用/剔除统计、水分仪修正值台账、异常批次号标记 |
+| 基础数据字典 | `/api/master` | 工序、牌号、测点、水分仪主数据查询 |
+| 水分预测模型 | `/api/forecast` | 本期占位：未启用，规划基线均值 / Ridge 回归 / HGBDT 梯度提升三类模型 |
 
-## 方式一：命令行一键启动（推荐）
+## 技术栈
 
-在仓库根目录打开 PowerShell（pwsh 7 或 Windows PowerShell 5.1 均可）：
+- **后端**：Spring Boot 3.3.5、JDK 17、JdbcTemplate、PostgreSQL 18；统一响应体 `ApiResponse{code, message, data}`，字段统一 snake_case。
+- **前端**：Vue 3 + TypeScript + Vite 5、Element Plus、Vue Router、Pinia、ECharts 5；左右独立滚动布局，图表懒初始化与自适应缩放。
+- **数据链路**：Python 离线脚本完成清洗与批量入库；Web 端只读查询，概览/对比/链路/达标分析走聚合表，单批次时序曲线按需查明细。
 
-```powershell
-# 一键：初始化/重置本地库 → 启动后端 → 等待健康检查 → 启动前端 → 打开浏览器
-.\scripts\start-all.ps1
-```
+## 数据口径要点
 
-其他单步脚本：
-
-| 脚本 | 作用 |
-| --- | --- |
-| `scripts\init_local_db.ps1` | 创建 `hbzy` 库（不存在时）、导入正式表结构、写入演示种子数据；可重复执行（表会重建，种子数据幂等跳过） |
-| `scripts\start-backend.ps1` | 启动后端 jar；端口已占用则跳过；找不到 jar 时先 `mvn package` |
-| `scripts\start-frontend.ps1` | 启动 Vite 开发服务；`node_modules` 缺失时先 `npm install` |
-| `scripts\stop-all.ps1` | 按命令行匹配停止本项目后端 java 与前端 node 进程，不误杀其他程序 |
-
-后端连接参数写在被 `.gitignore` 忽略的 `backend\src\main\resources\application-local.yml`，激活方式为 `-Dspring.profiles.active=local`。
-
-## 方式二：在 IDEA 中启动
-
-1. `File → Open` 选择仓库根目录 `zhongyan`，IDEA 识别 `backend\pom.xml` 后作为 Maven 项目导入（右侧 Maven 面板可点 `Reload All Maven Projects`）。
-2. `File → Project Structure → Project`，SDK 选 `17`（`D:\jdk17`），语言级别 `17`。
-3. 运行配置已预置为 **「后端：历史数据分析系统」**（`.idea\runConfigurations\`），主类 `com.hubeizhongyan.HistoricalAnalysisApplication`，VM 参数 `-Dspring.profiles.active=local`，直接点绿色三角运行即可。
-   - 若导入后 Maven 模块名不是 `historical-analysis-backend`，在运行配置里把 `Use classpath of module` 选到后端模块即可。
-4. 前端在 IDEA 内置终端进入 `frontend` 目录：`npm install`（首次）后 `npm run dev`，浏览器打开 `http://localhost:5173/`。
-
-> Windows 中文路径环境下 `mvn spring-boot:run` 可能主类加载失败；后端推荐以可执行 jar 方式运行：
-> `cd backend; mvn -DskipTests package; java -jar target\historical-analysis-backend-0.0.1-SNAPSHOT.jar --spring.profiles.active=local`
-
-## 数据库初始化说明
-
-- 正式表 DDL：`backend\src\main\resources\sql\postgresql\hbzy_schema.sql`
-  - `process_info`（工序）、`dim_process_metric`（测点类别）、`fact_process_metric_value`（时序事实明细）、`ads_batch_metric_stat`（批次统计结果）、`uploaded_file` / `import_task`（导入记录）、`stg_import_sensor_record`（导入临时表）
-- 演示种子数据：`scripts\local\seed_demo.sql`（3 条内置工序、2 个测点、3 个批次、18 条时序点、6 条统计结果；仅用于开发联调，不代表生产数据）
-
-## 接口清单
-
-- 健康检查：`GET http://localhost:8080/api/health`
-- 系统信息：`GET http://localhost:8080/api/system/info`
-- 演示分析：`/api/demo/overview`、`/api/demo/processes`、`/api/demo/variables`、`/api/demo/batches`、`/api/demo/batch-detail`、`/api/demo/trend`、`/api/demo/comparison`、`/api/demo/batch-statistics`、`/api/demo/quality-analysis`
-- 接口文档：`http://localhost:8080/swagger-ui.html`
+- 明细仅入库稳态段（`正常`）；料头、料尾、断料、未生产等非稳态时段不进正式明细，计数仍汇总在批次主表。
+- 分牌号分析不混算；按季节（春 3–5、夏 6–8、秋 9–11、冬 12–2）分层；车间温湿度作为混杂因素展示。
+- 原始 Excel 只读保留、不修改不删除；清洗后数据集按「工序/月份/批次」同构目录单独存放，可由清洗脚本再生成。
+- 前端只展示聚合统计，不提供原始单条记录导出入口。
+- 成品烟支水分合格带、部分离线质检指标（整丝率/碎丝率/填充值）等待厂方复核，页面标注「数据缺失 / 不判定」，不伪造数值。
 
 ## 目录结构
 
 ```text
 zhongyan/
-├─ backend/        # Spring Boot 后端
-├─ frontend/      # Vue3 前端
-├─ scripts/       # 本机初始化与启停脚本
-└─ README.md
+├─ backend/          # Spring Boot 后端（七模块 + 判据注册表）
+├─ frontend/         # Vue3 前端（页面、API 层、图表封装、格式化工具）
+├─ scripts/
+│  ├─ etl/           # 离线清洗 clean_dataset.py、批量入库 import_xiangyang.py
+│  ├─ inventory/     # 测点/样本盘点脚本
+│  └─ *.ps1          # 本机初始化与启停脚本
+├─ docs/              # 改造计划、数据盘点与 ETL 口径说明
+└─ data/inventory/   # 本地盘点产物（含真实批次与生产统计，已忽略，不提交）
 ```
+
+## 本地启动
+
+### 前置环境
+
+| 组件 | 版本要求 |
+| --- | --- |
+| JDK | 17 |
+| Maven | 3.9+ |
+| Node.js | 22.x（含 npm） |
+| PostgreSQL | 18，库名 `hbzy`，默认端口 `5434` |
+
+数据库连接通过环境变量或本地 profile 配置（`application-local.yml`，已被 `.gitignore` 忽略），不在代码仓库中固化口令。
+
+### 初始化数据库
+
+```powershell
+# 创建库、应用正式表结构与工序主数据（可重复执行）
+.\scripts\init_xiangyang_db.ps1
+
+# 离线清洗并批量入库（全量；--reset 清空事实表后重建）
+python scripts\etl\import_xiangyang.py --reset
+```
+
+### 启动后端
+
+```bash
+cd backend
+mvn spring-boot:run -Dspring-boot.run.profiles=local
+```
+
+后端监听 `http://localhost:8080`，健康检查 `GET /api/health`，接口文档 `/swagger-ui.html`。
+
+### 启动前端
+
+```bash
+cd frontend
+npm install
+npm run dev
+```
+
+前端监听 `http://localhost:5173/`，开发代理将 `/api` 转发到 `http://localhost:8080`。生产构建：`npm run build`。
+
+## 主要接口分组
+
+- 总览：`/api/overview/summary`、`/process-stats`、`/season-stats`、`/env-overview`
+- 工序：`/api/process/batches`、`/batch-metrics`、`/trend`、`/comparison`
+- 链路：`/api/linkage/batches`、`/trace`
+- 质量：`/api/quality/metric-quality`、`/brand-ranking`
+- 治理：`/api/governance/overview`、`/metric-inventory`、`/meters`、`/dirty-batches`
+- 字典：`/api/master/processes`、`/brands`、`/metrics`、`/meters`
+- 预测：`/api/forecast/status`
+
+## 当前边界
+
+- 时序预测仅预留入口，不在 Web 端直接产出预测结论；模型在口径复核通过后离线训练、离线评估。
+- 成品水分合格带与超差批次、非标准编码批次归属、风选后含水率公差、烘丝环境温湿度缺失等事项，待厂方复核后调整口径。
